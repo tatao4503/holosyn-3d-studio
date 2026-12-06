@@ -101,6 +101,10 @@ async function recordViewportClip(durationMs = 5000) {
 }
 
 function exportGLTF() {
+    return withVersionGhostHidden(() => exportGLTFInner());
+}
+
+function exportGLTFInner() {
     if (!window.THREE || !THREE.GLTFExporter) {
         showNotification(
             state.language === 'ko' ? "오류: 내보내기 불가" : "Error: Export Impossible",

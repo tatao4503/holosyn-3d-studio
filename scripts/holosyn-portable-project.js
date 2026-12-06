@@ -41,6 +41,12 @@ function parseGltfExport(exporter, input, onDone, onError, options) {
 }
 
 function exportActiveModelGlb() {
+    // A version overlay is a view, not part of the model: the exporter only
+    // takes visible nodes, so hide it for the length of the export.
+    return withVersionGhostHidden(() => exportActiveModelGlbInner());
+}
+
+function exportActiveModelGlbInner() {
     return new Promise((resolve, reject) => {
         if (!window.THREE || !THREE.GLTFExporter || !activeModelGroup) {
             reject(new Error('GLB exporter or active model is unavailable.'));

@@ -8424,3 +8424,61 @@ body.bench-mode #mobile-toolbar [data-action="timeline"] {
     content: ' ·';
     opacity: 0.6;
 }
+
+/* Version overlay — the second file, laid over the first on one scale. */
+.version-compare-panel {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid rgba(255, 159, 10, 0.22);
+    border-radius: 12px;
+    background: rgba(255, 159, 10, 0.04);
+}
+
+.version-compare-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.version-compare-header strong { color: #ff9f0a; }
+
+.version-compare-body p {
+    margin: 0 0 8px;
+    font-family: var(--font-ui);
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.version-compare-body .version-compare-file { color: #ffb340; }
+.version-compare-body .version-compare-note { color: var(--orange, #ff9f0a); }
+
+.version-compare-table {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.version-compare-row {
+    display: grid;
+    grid-template-columns: 18px 1fr auto;
+    gap: 8px;
+    align-items: baseline;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.version-compare-row strong { color: var(--text-muted); font-weight: 600; }
+.version-compare-row.is-changed strong { color: #ff9f0a; }
+
+.version-compare-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}

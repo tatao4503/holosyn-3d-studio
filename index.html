@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="vendor/fonts/fonts.css">
     <script src="vendor/lucide/lucide.min.js"></script>
     <!-- Stylesheet -->
-    <link rel="stylesheet" href="index.css?v=20261003-legacy">
+    <link rel="stylesheet" href="index.css?v=20261206-resilient">
 </head>
 <body class="theme-blue">
     <!-- Ambient Vignette Background -->
@@ -1179,6 +1179,24 @@
                         </button>
                     </div>
                 </div>
+                <div class="version-compare-panel" id="version-compare-panel">
+                    <div class="version-compare-header">
+                        <span>VERSION OVERLAY</span>
+                        <strong id="version-compare-status">대기</strong>
+                    </div>
+                    <div id="version-compare-body" class="version-compare-body"></div>
+                    <div class="version-compare-actions">
+                        <button class="hud-btn outline-btn export-btn" id="btn-version-compare-pick" type="button" title="다른 버전 파일을 같은 축척·같은 원점으로 겹쳐 보기">
+                            <i data-lucide="layers-2"></i>
+                            <span>비교할 버전 열기</span>
+                        </button>
+                        <button class="hud-btn outline-btn export-btn" id="btn-version-compare-clear" type="button" hidden>
+                            <i data-lucide="x"></i>
+                            <span>비교 끄기</span>
+                        </button>
+                        <input id="version-compare-input" type="file" accept=".glb,.gltf,.obj,.stl" hidden>
+                    </div>
+                </div>
                 <div class="handoff-pack-panel">
                     <div class="handoff-pack-header">
                         <span>HANDOFF PACK</span>
@@ -1948,23 +1966,24 @@
     <!-- app.js declares the shared state and the engine; the modules below are
          classic scripts in the same global scope, so order only matters in that
          app.js must come first. -->
-    <script src="app.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-audio.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-voice.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-pyramid.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-stl-parser.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-sample-models.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-portable-project.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-archive.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-share-links.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-presenter-records.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-media-exports.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-handoff-docs.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-beta-ops.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-stage-tools.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-stage-only.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-timeline.js?v=20261003-legacy"></script>
-    <script src="scripts/holosyn-pro-managers.js?v=20261003-legacy"></script>
+    <script src="app.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-audio.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-voice.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-pyramid.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-stl-parser.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-sample-models.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-version-compare.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-portable-project.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-archive.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-share-links.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-presenter-records.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-media-exports.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-handoff-docs.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-beta-ops.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-stage-tools.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-stage-only.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-timeline.js?v=20261206-resilient"></script>
+    <script src="scripts/holosyn-pro-managers.js?v=20261206-resilient"></script>
     <script>
         if (window.lucide) lucide.createIcons();
     </script>

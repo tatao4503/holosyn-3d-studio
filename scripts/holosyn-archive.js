@@ -458,6 +458,15 @@ function getModelScreenRect(canvasWidth, canvasHeight) {
 }
 
 function captureArchiveThumbnail() {
+    // The thumbnail is of the saved model. If a version overlay is up, draw
+    // one frame without it before reading the canvas.
+    return withVersionGhostHidden(() => {
+        if (typeof versionGhost !== 'undefined' && versionGhost && renderer && scene && camera) renderer.render(scene, camera);
+        return captureArchiveThumbnailInner();
+    });
+}
+
+function captureArchiveThumbnailInner() {
     try {
         const canvas = renderer?.domElement;
         if (!canvas || !canvas.width || !canvas.height) return null;

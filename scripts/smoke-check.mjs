@@ -56,6 +56,7 @@ const requiredFiles = [
   'scripts/holosyn-pyramid.js',
   'scripts/holosyn-stl-parser.js',
   'scripts/holosyn-sample-models.js',
+  'scripts/holosyn-version-compare.js',
   'scripts/holosyn-portable-project.js',
   'scripts/holosyn-archive.js',
   'scripts/holosyn-share-links.js',
@@ -121,6 +122,9 @@ const htmlSelectors = [
   'measurement-scale-row',
   'measurement-scale-input',
   'btn-measurement-scale-apply',
+  'version-compare-panel',
+  'btn-version-compare-pick',
+  'version-compare-input',
   'archive-storage-note',
   'btn-demo-run',
   'btn-pitch-run',
@@ -361,6 +365,20 @@ const appNeedles = [
   // millimetres; they must not come back looking measured.
   "const scaleBasis = ['gltf', 'user'].includes(measurement.scaleBasis) ? measurement.scaleBasis : 'legacy';",
   "if (measurement.scaleBasis === 'legacy') {",
+  // BENCH promised version comparison; it must overlay on one scale and
+  // stay out of exports.
+  'function loadVersionGhost',
+  'function syncVersionGhost',
+  'function withVersionGhostHidden',
+  'function versionDeltaComparable',
+  // One missing script must not stop the boot button from being wired.
+  'const runStartup = (name, init) => {',
+  "runStartup('initStageOnlyMode', () => initStageOnlyMode());",
+  "runLate('initArchiveSystem', () => initArchiveSystem());",
+  'const triangles = parsedStl.userData.stlTriangleCount || 0;',
+  'return withVersionGhostHidden(() => exportActiveModelGlbInner());',
+  'return withVersionGhostHidden(() => exportGLTFInner());',
+  'group.userData.sourceSize = { x: size.x, y: size.y, z: size.z };',
   'function mergeOrReplaceImport',
   'async function handleUploadFiles',
   'await processCustomUpload(list[index], index > 0);',
@@ -790,7 +808,7 @@ async function main() {
     await access(file);
   }
 
-  const [html, css, appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs, timelineJs, managerJs] = await Promise.all([
+  const [html, css, appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, versionJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs, timelineJs, managerJs] = await Promise.all([
     readFile('index.html', 'utf8'),
     readFile('index.css', 'utf8'),
     readFile('app.js', 'utf8'),
@@ -799,6 +817,7 @@ async function main() {
     readFile('scripts/holosyn-pyramid.js', 'utf8'),
     readFile('scripts/holosyn-stl-parser.js', 'utf8'),
     readFile('scripts/holosyn-sample-models.js', 'utf8'),
+    readFile('scripts/holosyn-version-compare.js', 'utf8'),
     readFile('scripts/holosyn-portable-project.js', 'utf8'),
     readFile('scripts/holosyn-archive.js', 'utf8'),
     readFile('scripts/holosyn-share-links.js', 'utf8'),
@@ -814,7 +833,7 @@ async function main() {
 
   // app.js was split into classic scripts that share one global scope, so the
   // checkpoints below are about the app as a whole, not about one file.
-  const appJs = [appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs].join('\n');
+  const appJs = [appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, versionJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs].join('\n');
 
   await assertLocalAssetsExist(html);
 
@@ -838,10 +857,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261003-legacy'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261003-legacy'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261003-legacy'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261003-legacy'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261206-resilient'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261206-resilient'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261206-resilient'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261206-resilient'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');
@@ -883,7 +902,7 @@ async function main() {
 
   // Every browser script the page loads must actually be referenced by it — a
   // module that exists but is never included is worse than one that is missing.
-  for (const module of ['holosyn-audio', 'holosyn-voice', 'holosyn-pyramid', 'holosyn-stl-parser', 'holosyn-sample-models', 'holosyn-portable-project', 'holosyn-archive', 'holosyn-share-links', 'holosyn-presenter-records', 'holosyn-media-exports', 'holosyn-handoff-docs', 'holosyn-beta-ops', 'holosyn-stage-tools', 'holosyn-stage-only', 'holosyn-timeline', 'holosyn-pro-managers']) {
+  for (const module of ['holosyn-audio', 'holosyn-voice', 'holosyn-pyramid', 'holosyn-stl-parser', 'holosyn-sample-models', 'holosyn-version-compare', 'holosyn-portable-project', 'holosyn-archive', 'holosyn-share-links', 'holosyn-presenter-records', 'holosyn-media-exports', 'holosyn-handoff-docs', 'holosyn-beta-ops', 'holosyn-stage-tools', 'holosyn-stage-only', 'holosyn-timeline', 'holosyn-pro-managers']) {
     assert(html.includes(`scripts/${module}.js?v=`), `index.html does not load scripts/${module}.js`);
   }
 
@@ -901,6 +920,7 @@ async function main() {
     ['scripts/holosyn-pyramid.js', pyramidJs],
     ['scripts/holosyn-stl-parser.js', stlJs],
     ['scripts/holosyn-sample-models.js', sampleModelsJs],
+    ['scripts/holosyn-version-compare.js', versionJs],
     ['scripts/holosyn-portable-project.js', portableJs],
     ['scripts/holosyn-archive.js', archiveJs],
     ['scripts/holosyn-share-links.js', shareLinksJs],

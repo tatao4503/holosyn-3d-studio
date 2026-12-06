@@ -2574,8 +2574,8 @@ function applyBenchCopy() {
     const f2d = document.querySelector('[data-i18n="intro_feature2_desc"]');
     if (f2t) f2t.textContent = ko ? '부품 · 치수 · 비교' : 'Parts · Dimensions · Compare';
     if (f2d) f2d.textContent = ko
-        ? '부품을 하나씩 짚고, 두 점을 찍어 치수를 재고, A/B로 두 상태를 나란히 봅니다.'
-        : 'Step through parts, click two points for a dimension, and hold two states side by side.';
+        ? '부품을 하나씩 짚고, 두 점을 찍어 치수를 재고, 다른 버전 파일을 같은 축척으로 겹쳐 어디가 얼마나 달라졌는지 봅니다.'
+        : 'Step through parts, click two points for a dimension, and lay another version of the file over it on the same scale to see what changed and by how much.';
     // A phone has no drag-and-drop and no double click. The front door is
     // now the everyday one, so it is opened on a phone, and these two lines
     // told those visitors to do something they cannot do.
@@ -2719,24 +2719,57 @@ function initViewerMode() {
 }
 
 // Start the welcome modal boot sequence
+// Both startup sequences report through here, once, so a missing file is
+// said out loud a single time however many initialisers it took down.
+let startupFailureNoticeShown = false;
+function announceStartupFailures(names) {
+    if (!names.length) return;
+    addConsoleLog(`[STARTUP] Skipped: ${names.join(', ')}`, 'error');
+    if (startupFailureNoticeShown) return;
+    startupFailureNoticeShown = true;
+    showNotification(
+        state.language === 'ko' ? '일부 기능을 불러오지 못했습니다' : 'Some Features Did Not Load',
+        state.language === 'ko'
+            ? '파일 일부가 도착하지 않았습니다. 나머지는 쓸 수 있지만, 새로고침하면 대부분 해결됩니다.'
+            : 'Part of the app did not arrive. The rest works, and a reload usually fixes it.'
+    );
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    loadPreferences(); // v3.8: Restore saved settings from localStorage
-    loadPresenterNotes();
-    loadSavedMeasurements();
-    initViewerMode();
-    registerRuntimeErrorCapture();
-    applyAnnotationLabelOverrides();
-    initLanguageEngine();
-    applyLocalFanExperimentCopy();
-    initUIControls();
-    initAnnotationLabelControls();
-    initPartScanControls();
-    initWorkflowControls();
-    initProductizationControls();
-    initBetaTestSession();
-    initStageOnlyMode();
-    initMeasurementScaleControls();
-    initRadar();
+    // Each initialiser runs on its own. Most of them live in separate script
+    // files, and these used to run as one unguarded sequence: if any file had
+    // not arrived, the first call into it threw, the rest never ran, and the
+    // boot button below was never wired — the app sat there and did nothing
+    // when clicked, with no message. Now a missing piece is skipped, the rest
+    // still start, and the presenter is told.
+    const startupFailures = [];
+    const runStartup = (name, init) => {
+        try {
+            init();
+        } catch (err) {
+            startupFailures.push(name);
+            console.error(`[STARTUP] ${name} failed`, err);
+        }
+    };
+    runStartup('loadPreferences', () => loadPreferences()); // v3.8: Restore saved settings from localStorage
+    runStartup('loadPresenterNotes', () => loadPresenterNotes());
+    runStartup('loadSavedMeasurements', () => loadSavedMeasurements());
+    runStartup('initViewerMode', () => initViewerMode());
+    runStartup('registerRuntimeErrorCapture', () => registerRuntimeErrorCapture());
+    runStartup('applyAnnotationLabelOverrides', () => applyAnnotationLabelOverrides());
+    runStartup('initLanguageEngine', () => initLanguageEngine());
+    runStartup('applyLocalFanExperimentCopy', () => applyLocalFanExperimentCopy());
+    runStartup('initUIControls', () => initUIControls());
+    runStartup('initAnnotationLabelControls', () => initAnnotationLabelControls());
+    runStartup('initPartScanControls', () => initPartScanControls());
+    runStartup('initWorkflowControls', () => initWorkflowControls());
+    runStartup('initProductizationControls', () => initProductizationControls());
+    runStartup('initBetaTestSession', () => initBetaTestSession());
+    runStartup('initStageOnlyMode', () => initStageOnlyMode());
+    runStartup('initMeasurementScaleControls', () => initMeasurementScaleControls());
+    runStartup('initVersionCompareControls', () => initVersionCompareControls());
+    runStartup('initRadar', () => initRadar());
+    announceStartupFailures(startupFailures);
     
     // Boot button on Welcome Modal
     const bootBtn = document.getElementById('btn-boot-system');
@@ -2857,6 +2890,7 @@ function updateLanguageHTML(lang) {
     if (typeof applyArchiveDrawerCopy === 'function') applyArchiveDrawerCopy();
     if (typeof applyStageOnlyCopy === 'function') applyStageOnlyCopy();
     if (typeof updateMeasurementScaleUi === 'function') updateMeasurementScaleUi();
+    if (typeof updateVersionCompareUi === 'function') updateVersionCompareUi();
     applyPointerHintCopy();
     if (state.benchMode) applyBenchCopy();
 }
@@ -6661,16 +6695,20 @@ function processCustomUpload(file, merge = false) {
                     merge
                 });
 
-                const triangles = uploadedMeshGroup.userData.stlTriangleCount || 0;
-                addConsoleLog(`[STL] ${uploadedMeshGroup.userData.stlBinary ? 'Binary' : 'ASCII'} STL, ${triangles.toLocaleString()} triangles.`, 'success');
-                // STL is one solid with no named parts and no units. Saying so
-                // now is better than the presenter discovering it mid-demo,
-                // when Part Scan and the exploded view have nothing to show.
+                // Read from the parsed file, not uploadedMeshGroup: since merged
+                // imports, that is the wrapper around every file, and it logged
+                // every STL as "ASCII, 0 triangles".
+                const triangles = parsedStl.userData.stlTriangleCount || 0;
+                addConsoleLog(`[STL] ${parsedStl.userData.stlBinary ? 'Binary' : 'ASCII'} STL, ${triangles.toLocaleString()} triangles.`, 'success');
+                // Units only. This used to also say the exploded view and Part
+                // Scan could not be used — false once part STLs are dropped
+                // together, and it fired once per file in exactly that case.
+                // A single-solid model already gets the generic one-mesh notice.
                 showNotification(
                     state.language === 'ko' ? "STL 불러왔습니다" : "STL Loaded",
                     state.language === 'ko'
-                        ? "STL은 부품 이름도 단위도 담지 않는 형식이라, 분해도·Part Scan은 쓸 수 없고 치수는 단위(u)로 나옵니다. 치수 패널에서 실제 크기를 넣으면 mm로 바뀝니다."
-                        : "STL carries no part names and no units, so the exploded view and Part Scan have nothing to work with and dimensions read in units. Enter the real size in the dimensions panel to get millimetres."
+                        ? "STL은 단위를 담지 않아 치수가 단위(u)로 나옵니다. 치수 패널에서 실제 크기를 넣으면 mm로 바뀝니다. 부품별 STL을 한꺼번에 넣으면 분해도·Part Scan도 쓸 수 있습니다."
+                        : "STL carries no units, so dimensions read in units until you enter the real size in the dimensions panel. Drop an assembly's part STLs together and the exploded view and Part Scan work too."
                 );
             } catch (error) {
                 console.error("STL parse error:", error);
@@ -6724,6 +6762,10 @@ function autoFitAndCenter(group, targetSize = 2.0) {
     // point cloud is built around it. Those overlays sit outside the mesh, so
     // measuring later reports a size the file does not have.
     group.userData.sourceMaxDim = maxDim;
+    // The full raw box, for comparing against another version of the file.
+    // Comparing two auto-fitted models would hide exactly the difference a
+    // maker is looking for: a v2 that grew 3mm gets fitted to the same size.
+    group.userData.sourceSize = { x: size.x, y: size.y, z: size.z };
 
     // Re-measure after scaling so the recenter accounts for the new bounds
     group.updateMatrixWorld(true);
@@ -7755,8 +7797,13 @@ function renderLoop(timestamp, frame) {
                     bloomPass.radius = state.visualQualityBoost ? 0.62 : 0.5;
                 }
             }
+            // Last thing before drawing: the spawn animation and the scale
+            // tuner move the main model in their own callbacks, so syncing
+            // earlier left the overlay a frame behind.
+            if (typeof syncVersionGhost === 'function') syncVersionGhost();
             composer.render();
         } else {
+            if (typeof syncVersionGhost === 'function') syncVersionGhost();
             renderer.render(scene, camera);
         }
     }
@@ -10412,38 +10459,52 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // Add delayed starter bindings to sync with index.html loaders
+    // Same rule for the delayed set: each one on its own, so a missing voice
+    // or archive file does not take the lighting, timeline and the rest down
+    // with it.
     setTimeout(() => {
-        initSpatialDrawingEngine();
-        initAssemblySequenceUi();
-        initCinematicDirector();
-        initStudioEnvironmentUi();
-        initKeyboardShortcuts();  // v3.8
-        initMobileUi();           // v3.8
-        initGesturePilotControls(); // v10.1 — viewport gesture pilot
-        initSpatialInteractiveCallouts(); // v4.0
-        initVoiceRecognition();   // v5.0
-        initArchiveSystem();      // v5.0
-        initPowerCoreEasterEgg(); // v9.0 — secret personal-fun mode (Konami code)
-        initLightingControls();   // v10.x — studio lighting moods + brightness
+        const lateFailures = [];
+        const runLate = (name, init) => {
+            try {
+                init();
+            } catch (err) {
+                lateFailures.push(name);
+                console.error(`[STARTUP] ${name} failed`, err);
+            }
+        };
+        runLate('initSpatialDrawingEngine', () => initSpatialDrawingEngine());
+        runLate('initAssemblySequenceUi', () => initAssemblySequenceUi());
+        runLate('initCinematicDirector', () => initCinematicDirector());
+        runLate('initStudioEnvironmentUi', () => initStudioEnvironmentUi());
+        runLate('initKeyboardShortcuts', () => initKeyboardShortcuts());  // v3.8
+        runLate('initMobileUi', () => initMobileUi());           // v3.8
+        runLate('initGesturePilotControls', () => initGesturePilotControls()); // v10.1 — viewport gesture pilot
+        runLate('initSpatialInteractiveCallouts', () => initSpatialInteractiveCallouts()); // v4.0
+        runLate('initVoiceRecognition', () => initVoiceRecognition());   // v5.0
+        runLate('initArchiveSystem', () => initArchiveSystem());      // v5.0
+        runLate('initPowerCoreEasterEgg', () => initPowerCoreEasterEgg()); // v9.0 — secret personal-fun mode (Konami code)
+        runLate('initLightingControls', () => initLightingControls());   // v10.x — studio lighting moods + brightness
 
         // v7.0 Premium visual elements (Fluid aurora & interactive glass tilts)
-        initDynamicFluidAurora();
-        initInteractiveTiltCards();
-        
+        runLate('initDynamicFluidAurora', () => initDynamicFluidAurora());
+        runLate('initInteractiveTiltCards', () => initInteractiveTiltCards());
+
         // v8.0 Timeline Keyframe Presenter
         if (typeof initTimelineEditor === 'function') {
-            initTimelineEditor();
+            runLate('initTimelineEditor', () => initTimelineEditor());
         }
-        
+
         // v8.0 P2P Collaboration System
         if (typeof CollabManager !== 'undefined' && typeof CollabManager.init === 'function') {
-            CollabManager.init();
+            runLate('CollabManager.init', () => CollabManager.init());
         }
-        
+
         // v8.0 AI Assistant Engine
         if (typeof AiAssistantManager !== 'undefined' && typeof AiAssistantManager.init === 'function') {
-            AiAssistantManager.init();
+            runLate('AiAssistantManager.init', () => AiAssistantManager.init());
         }
+
+        announceStartupFailures(lateFailures);
     }, 500);
 });
 
