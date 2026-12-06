@@ -2811,7 +2811,11 @@ document.addEventListener('DOMContentLoaded', () => {
             setWelcomeFocusTrap(false);
             initThreeEngine();
             loadPresetModel(state.activePreset);
-            if (state.pendingShareState) {
+            if (state.pendingDropFiles && state.pendingDropFiles.length) {
+                const held = state.pendingDropFiles;
+                state.pendingDropFiles = null;
+                setTimeout(() => handleUploadFiles(held), 350);
+            } else if (state.pendingShareState) {
                 setTimeout(() => applyShareState(state.pendingShareState), 350);
             } else if (state.exhibitionMode) {
                 setTimeout(startExhibitionMode, 500);
@@ -6505,8 +6509,30 @@ function initWindowDropUpload() {
         overlay.classList.remove('active');
         const dz = document.getElementById('drop-zone');
         if (dz) dz.classList.remove('drag-over');
-        if (e.dataTransfer.files.length > 0) handleUploadFiles(e.dataTransfer.files);
+        if (e.dataTransfer.files.length === 0) return;
+        // Dropped on the welcome screen: the 3D scene does not exist yet, so
+        // loading now failed and blamed the file ("could not read the STL").
+        // Hold the files and open them as soon as the scene starts.
+        if (!state.engineBooted) {
+            holdDropUntilBoot(e.dataTransfer.files);
+            return;
+        }
+        handleUploadFiles(e.dataTransfer.files);
     });
+}
+
+function holdDropUntilBoot(fileList) {
+    state.pendingDropFiles = Array.from(fileList);
+    const note = document.getElementById('welcome-drop-note');
+    if (!note) return;
+    const names = state.pendingDropFiles.map(f => f.name);
+    const shown = names.length > 1
+        ? (state.language === 'ko' ? `${names[0]} 외 ${names.length - 1}개` : `${names[0]} and ${names.length - 1} more`)
+        : names[0];
+    note.textContent = state.language === 'ko'
+        ? `받았습니다: ${shown} — 아래 버튼을 누르면 바로 엽니다.`
+        : `Received: ${shown} — it opens as soon as you press the button below.`;
+    note.hidden = false;
 }
 
 function processCustomUpload(file, merge = false) {

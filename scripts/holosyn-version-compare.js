@@ -57,6 +57,7 @@ function clearVersionGhost(options = {}) {
     }
     versionGhost = null;
     versionGhostInfo = null;
+    versionDeviation = null;
     updateVersionCompareUi();
     if (!options.silent) addConsoleLog('[VERSION] Comparison cleared.', 'info');
 }
@@ -283,6 +284,53 @@ function updateVersionCompareUi() {
         note.textContent = noteText;
         body.appendChild(note);
     }
+
+    // Inner difference: only where both sides are on one scale. Across a
+    // metre-based glTF and a unitless STL the surfaces are not even the same
+    // size, so a distance between them would be a made-up number.
+    if (versionDeltaComparable()) {
+        const devButton = document.createElement('button');
+        devButton.type = 'button';
+        devButton.className = 'hud-btn outline-btn export-btn version-deviation-btn';
+        devButton.id = 'btn-version-deviation';
+        devButton.textContent = versionDeviation
+            ? (ko ? '차이 색 끄기' : 'Hide difference colours')
+            : (ko ? '안쪽 차이 보기' : 'Show inner difference');
+        devButton.disabled = versionDeviationRunning;
+        devButton.addEventListener('click', toggleVersionDeviation);
+        body.appendChild(devButton);
+
+        if (versionDeviation) {
+            const r = versionDeviation;
+            const lines = document.createElement('div');
+            lines.className = 'version-deviation-result';
+            const fmt = units => formatVersionSize(units);
+            const pct = share => `${(share * 100).toFixed(share > 0 && share < 0.01 ? 2 : 1)}%`;
+            const add = (label, oneWay) => {
+                const line = document.createElement('div');
+                line.className = 'version-compare-row' + (oneWay.max > r.tolerance ? ' is-changed' : '');
+                const a = document.createElement('span');
+                a.textContent = '';
+                const b = document.createElement('span');
+                b.textContent = label;
+                const c = document.createElement('strong');
+                c.textContent = oneWay.max > r.tolerance
+                    ? (ko ? `최대 ${fmt(oneWay.max)} · ${pct(oneWay.beyondShare)}` : `max ${fmt(oneWay.max)} · ${pct(oneWay.beyondShare)}`)
+                    : (ko ? '같음' : 'same');
+                line.append(a, b, c);
+                lines.appendChild(line);
+            };
+            add(ko ? '주황 쪽에서 달라진 면' : 'Changed in orange', r.v2ToV1);
+            add(ko ? '원래 쪽에만 있던 면' : 'Only in the original', r.v1ToV2);
+            body.appendChild(lines);
+            const method = document.createElement('p');
+            method.className = 'version-compare-note';
+            method.textContent = ko
+                ? `각 꼭짓점에서 상대 파일 표면까지의 최단 거리입니다. 퍼센트는 그 거리가 크기의 0.01%를 넘는 꼭짓점 비율입니다. 빨갈수록 많이 달라진 곳입니다. (${Math.round(r.ms)}ms)`
+                : `Shortest distance from each vertex to the other file's surface. The percentage is the share of vertices beyond 0.01% of the size. Redder means further apart. (${Math.round(r.ms)}ms)`;
+            body.appendChild(method);
+        }
+    }
 }
 
 function initVersionCompareControls() {
@@ -299,4 +347,371 @@ function initVersionCompareControls() {
     }
     if (clear) clear.addEventListener('click', () => clearVersionGhost());
     updateVersionCompareUi();
+}
+
+// ---------------------------------------------------------------------------
+// Inner difference — how far each point of one version is from the other's
+// surface. The size table only sees the bounding box, so a hole that moved
+// 5mm inside an unchanged outline read "같음" on every axis.
+//
+// Two things keep the number honest:
+//   * distance is to the nearest point on any triangle, not the nearest
+//     vertex — a flat face of a box has vertices only at its corners, and a
+//     point in its middle is on the surface, not half a face away;
+//   * both sides are compared, because a feature removed from v2 leaves no
+//     v2 point far from v1 — it only shows as v1 points far from v2.
+// A uniform grid over the target's triangles keeps a 200k-triangle print file
+// to a few nearby cells per query instead of every triangle.
+// ---------------------------------------------------------------------------
+
+let versionDeviation = null; // { v2ToV1: {...}, v1ToV2: {...}, tolerance, ms }
+let versionDeviationRunning = false;
+
+function collectRawTriangles(root, frameInverse) {
+    const tris = [];
+    const m = new THREE.Matrix4();
+    const v = new THREE.Vector3();
+    root.updateMatrixWorld(true);
+    root.traverse(node => {
+        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+        m.multiplyMatrices(frameInverse, node.matrixWorld);
+        const pos = node.geometry.attributes.position;
+        const index = node.geometry.index;
+        const count = index ? index.count : pos.count;
+        for (let i = 0; i + 2 < count; i += 3) {
+            for (let k = 0; k < 3; k++) {
+                const vi = index ? index.getX(i + k) : i + k;
+                v.fromBufferAttribute(pos, vi).applyMatrix4(m);
+                tris.push(v.x, v.y, v.z);
+            }
+        }
+    });
+    return new Float64Array(tris);
+}
+
+function collectRawVertices(root, frameInverse) {
+    const out = [];
+    const m = new THREE.Matrix4();
+    const v = new THREE.Vector3();
+    root.updateMatrixWorld(true);
+    root.traverse(node => {
+        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+        m.multiplyMatrices(frameInverse, node.matrixWorld);
+        const pos = node.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(m);
+            out.push(v.x, v.y, v.z);
+        }
+    });
+    return new Float64Array(out);
+}
+
+// Closest point on triangle (Ericson, Real-Time Collision Detection 5.1.5),
+// returning the squared distance.
+function pointTriangleDistanceSq(px, py, pz, t, o) {
+    const ax = t[o], ay = t[o + 1], az = t[o + 2];
+    const bx = t[o + 3], by = t[o + 4], bz = t[o + 5];
+    const cx = t[o + 6], cy = t[o + 7], cz = t[o + 8];
+    const abx = bx - ax, aby = by - ay, abz = bz - az;
+    const acx = cx - ax, acy = cy - ay, acz = cz - az;
+    const apx = px - ax, apy = py - ay, apz = pz - az;
+    const d1 = abx * apx + aby * apy + abz * apz;
+    const d2 = acx * apx + acy * apy + acz * apz;
+    let qx, qy, qz;
+    if (d1 <= 0 && d2 <= 0) { qx = ax; qy = ay; qz = az; }
+    else {
+        const bpx = px - bx, bpy = py - by, bpz = pz - bz;
+        const d3 = abx * bpx + aby * bpy + abz * bpz;
+        const d4 = acx * bpx + acy * bpy + acz * bpz;
+        if (d3 >= 0 && d4 <= d3) { qx = bx; qy = by; qz = bz; }
+        else {
+            const vc = d1 * d4 - d3 * d2;
+            if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+                const w = d1 / (d1 - d3);
+                qx = ax + w * abx; qy = ay + w * aby; qz = az + w * abz;
+            } else {
+                const cpx = px - cx, cpy = py - cy, cpz = pz - cz;
+                const d5 = abx * cpx + aby * cpy + abz * cpz;
+                const d6 = acx * cpx + acy * cpy + acz * cpz;
+                if (d6 >= 0 && d5 <= d6) { qx = cx; qy = cy; qz = cz; }
+                else {
+                    const vb = d5 * d2 - d1 * d6;
+                    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+                        const w = d2 / (d2 - d6);
+                        qx = ax + w * acx; qy = ay + w * acy; qz = az + w * acz;
+                    } else {
+                        const va = d3 * d6 - d5 * d4;
+                        if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+                            const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+                            qx = bx + w * (cx - bx); qy = by + w * (cy - by); qz = bz + w * (cz - bz);
+                        } else {
+                            const denom = 1 / (va + vb + vc);
+                            const vv = vb * denom, ww = vc * denom;
+                            qx = ax + abx * vv + acx * ww; qy = ay + aby * vv + acy * ww; qz = az + abz * vv + acz * ww;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    const dx = px - qx, dy = py - qy, dz = pz - qz;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+function buildTriangleGrid(tris) {
+    const triCount = tris.length / 9;
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < tris.length; i += 3) {
+        const x = tris[i], y = tris[i + 1], z = tris[i + 2];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1e-9);
+    // Aim for a few triangles per occupied cell, capped so the grid stays small.
+    const perAxis = Math.max(1, Math.min(96, Math.round(Math.cbrt(triCount) * 1.5)));
+    const cell = span / perAxis;
+    const nx = Math.max(1, Math.ceil((maxX - minX) / cell) + 1);
+    const ny = Math.max(1, Math.ceil((maxY - minY) / cell) + 1);
+    const nz = Math.max(1, Math.ceil((maxZ - minZ) / cell) + 1);
+    const cells = new Map();
+    for (let t = 0; t < triCount; t++) {
+        const o = t * 9;
+        const x0 = Math.min(tris[o], tris[o + 3], tris[o + 6]), x1 = Math.max(tris[o], tris[o + 3], tris[o + 6]);
+        const y0 = Math.min(tris[o + 1], tris[o + 4], tris[o + 7]), y1 = Math.max(tris[o + 1], tris[o + 4], tris[o + 7]);
+        const z0 = Math.min(tris[o + 2], tris[o + 5], tris[o + 8]), z1 = Math.max(tris[o + 2], tris[o + 5], tris[o + 8]);
+        const ix0 = Math.floor((x0 - minX) / cell), ix1 = Math.floor((x1 - minX) / cell);
+        const iy0 = Math.floor((y0 - minY) / cell), iy1 = Math.floor((y1 - minY) / cell);
+        const iz0 = Math.floor((z0 - minZ) / cell), iz1 = Math.floor((z1 - minZ) / cell);
+        for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) for (let iz = iz0; iz <= iz1; iz++) {
+            const key = (ix * ny + iy) * nz + iz;
+            let list = cells.get(key);
+            if (!list) { list = []; cells.set(key, list); }
+            list.push(o);
+        }
+    }
+    return { tris, cells, cell, minX, minY, minZ, nx, ny, nz, stamp: new Uint32Array(triCount), mark: 0 };
+}
+
+function nearestSurfaceDistance(grid, px, py, pz) {
+    const { cells, cell, minX, minY, minZ, nx, ny, nz, tris, stamp } = grid;
+    const cx = Math.min(nx - 1, Math.max(0, Math.floor((px - minX) / cell)));
+    const cy = Math.min(ny - 1, Math.max(0, Math.floor((py - minY) / cell)));
+    const cz = Math.min(nz - 1, Math.max(0, Math.floor((pz - minZ) / cell)));
+    grid.mark = (grid.mark + 1) >>> 0;
+    if (grid.mark === 0) { stamp.fill(0); grid.mark = 1; }
+    const mark = grid.mark;
+    let best = Infinity;
+    const maxR = Math.max(nx, ny, nz);
+    // Distance from the point to the edge of its own cell: anything in ring r
+    // is at least (r - 1) * cell + edge away, so stop once best beats that.
+    const edge = Math.min(
+        px - (minX + cx * cell), minX + (cx + 1) * cell - px,
+        py - (minY + cy * cell), minY + (cy + 1) * cell - py,
+        pz - (minZ + cz * cell), minZ + (cz + 1) * cell - pz
+    );
+    for (let r = 0; r <= maxR; r++) {
+        if (r > 0) {
+            const floor = (r - 1) * cell + Math.max(0, edge);
+            if (best <= floor * floor) break;
+        }
+        for (let ix = cx - r; ix <= cx + r; ix++) {
+            if (ix < 0 || ix >= nx) continue;
+            for (let iy = cy - r; iy <= cy + r; iy++) {
+                if (iy < 0 || iy >= ny) continue;
+                for (let iz = cz - r; iz <= cz + r; iz++) {
+                    if (iz < 0 || iz >= nz) continue;
+                    if (Math.max(Math.abs(ix - cx), Math.abs(iy - cy), Math.abs(iz - cz)) !== r) continue;
+                    const list = cells.get((ix * ny + iy) * nz + iz);
+                    if (!list) continue;
+                    for (let k = 0; k < list.length; k++) {
+                        const o = list[k];
+                        const tIndex = o / 9;
+                        if (stamp[tIndex] === mark) continue;
+                        stamp[tIndex] = mark;
+                        const d = pointTriangleDistanceSq(px, py, pz, tris, o);
+                        if (d < best) best = d;
+                    }
+                }
+            }
+        }
+    }
+    return Math.sqrt(best);
+}
+
+// STL writes every corner once per triangle, so the same point appears about
+// six times. Measuring each repeat again made a 200k-triangle pair take eight
+// seconds of frozen tab; each distinct point is measured once now.
+function dedupePoints(points) {
+    const n = points.length / 3;
+    const map = new Uint32Array(n);
+    const seen = new Map();
+    const unique = [];
+    for (let i = 0; i < n; i++) {
+        const x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2];
+        const key = `${x},${y},${z}`;
+        let idx = seen.get(key);
+        if (idx === undefined) {
+            idx = unique.length / 3;
+            seen.set(key, idx);
+            unique.push(x, y, z);
+        }
+        map[i] = idx;
+    }
+    return { unique: new Float64Array(unique), map };
+}
+
+// Yield between chunks with a message, not a timer. Chained timers in a tab
+// the browser considers backgrounded are held to about one wake-up a second,
+// which turned five seconds of work into ninety — 40ms of measuring, then a
+// second of waiting. Messages are not throttled that way, and the browser
+// still paints between them.
+// One waiter per message, in order: a single shared handler would let a second
+// caller overwrite the first one's, and the first measurement would never wake.
+const versionYieldChannel = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+const versionYieldWaiters = [];
+if (versionYieldChannel) {
+    versionYieldChannel.port1.onmessage = () => {
+        const wake = versionYieldWaiters.shift();
+        if (wake) wake();
+    };
+}
+function yieldToBrowser() {
+    if (!versionYieldChannel) return new Promise(resolve => setTimeout(resolve, 0));
+    return new Promise(resolve => {
+        versionYieldWaiters.push(resolve);
+        versionYieldChannel.port2.postMessage(0);
+    });
+}
+
+// Chunked so the page keeps painting and can show progress on a large pair.
+async function measureOneWay(fromVerts, toTris, tolerance, onProgress) {
+    const grid = buildTriangleGrid(toTris);
+    const { unique, map } = dedupePoints(fromVerts);
+    // Indexing a large mesh takes a moment; let the page paint before measuring.
+    await yieldToBrowser();
+    const n = unique.length / 3;
+    const uniqueDistances = new Float32Array(n);
+    let max = 0, beyond = 0;
+    const CHUNK_MS = 40;
+    let i = 0;
+    while (i < n) {
+        const sliceStart = performance.now();
+        while (i < n && performance.now() - sliceStart < CHUNK_MS) {
+            const d = nearestSurfaceDistance(grid, unique[i * 3], unique[i * 3 + 1], unique[i * 3 + 2]);
+            uniqueDistances[i] = d;
+            if (d > max) max = d;
+            if (d > tolerance) beyond++;
+            i++;
+        }
+        if (onProgress) onProgress(i / n);
+        if (i < n) await yieldToBrowser();
+    }
+    // Per-vertex distances, for colouring the mesh as it is stored.
+    const distances = new Float32Array(map.length);
+    for (let v = 0; v < map.length; v++) distances[v] = uniqueDistances[map[v]];
+    return { distances, max, beyondShare: n ? beyond / n : 0, count: n };
+}
+
+async function computeVersionDeviation(onProgress) {
+    const mainRoot = getVersionMainRoot();
+    if (!versionGhost || !mainRoot) return null;
+    const started = performance.now();
+    // Each file is read in its own root's frame, which is its raw file frame.
+    // Reading the ghost through the main root's frame trusted the ghost to
+    // have copied this frame's transform already; it copies just before the
+    // draw, so a model still easing in after load read a few percent small.
+    mainRoot.updateMatrixWorld(true);
+    versionGhost.updateMatrixWorld(true);
+    const mainInverse = new THREE.Matrix4().copy(mainRoot.matrixWorld).invert();
+    const ghostInverse = new THREE.Matrix4().copy(versionGhost.matrixWorld).invert();
+    const v1Tris = collectRawTriangles(mainRoot, mainInverse);
+    const v2Tris = collectRawTriangles(versionGhost, ghostInverse);
+    const v1Verts = collectRawVertices(mainRoot, mainInverse);
+    const v2Verts = collectRawVertices(versionGhost, ghostInverse);
+    if (!v1Tris.length || !v2Tris.length) return null;
+    await yieldToBrowser();
+    const size = mainRoot.userData.sourceSize || { x: 1, y: 1, z: 1 };
+    const ghostSize = versionGhostInfo?.size || size;
+    const extent = Math.max(size.x, size.y, size.z, ghostSize.x, ghostSize.y, ghostSize.z);
+    // Same noise floor as the size table: two exports of identical geometry
+    // differ by float rounding, not by design.
+    const tolerance = extent * 1e-4;
+    const v2ToV1 = await measureOneWay(v2Verts, v1Tris, tolerance, f => onProgress && onProgress(f * 0.5));
+    const v1ToV2 = await measureOneWay(v1Verts, v2Tris, tolerance, f => onProgress && onProgress(0.5 + f * 0.5));
+    return { v2ToV1, v1ToV2, tolerance, ms: performance.now() - started };
+}
+
+// Colour the overlay by distance: unchanged stays the dim fill, changed goes
+// from amber to red, scaled to the largest difference found.
+function applyDeviationColours(result) {
+    if (!versionGhost || !result) return;
+    const { distances, max } = result.v2ToV1;
+    const tol = result.tolerance;
+    const unchanged = new THREE.Color(VERSION_GHOST_FILL);
+    const low = new THREE.Color(0xffb340);
+    const high = new THREE.Color(0xff3b30);
+    const c = new THREE.Color();
+    let offset = 0;
+    versionGhost.traverse(node => {
+        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+        const count = node.geometry.attributes.position.count;
+        const colours = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            const d = distances[offset + i];
+            if (d <= tol || max <= tol) c.copy(unchanged);
+            else c.copy(low).lerp(high, Math.min(1, (d - tol) / (max - tol)));
+            colours[i * 3] = c.r; colours[i * 3 + 1] = c.g; colours[i * 3 + 2] = c.b;
+        }
+        offset += count;
+        node.geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+        if (!node.userData.flatGhostMaterial) node.userData.flatGhostMaterial = node.material;
+        node.material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false });
+    });
+}
+
+function clearDeviationColours() {
+    if (!versionGhost) return;
+    versionGhost.traverse(node => {
+        if (!node.isMesh) return;
+        if (node.userData.flatGhostMaterial) {
+            node.material.dispose();
+            node.material = node.userData.flatGhostMaterial;
+            delete node.userData.flatGhostMaterial;
+        }
+        if (node.geometry?.getAttribute('color')) node.geometry.deleteAttribute('color');
+    });
+}
+
+function toggleVersionDeviation() {
+    if (versionDeviation) {
+        clearDeviationColours();
+        versionDeviation = null;
+        updateVersionCompareUi();
+        return;
+    }
+    if (versionDeviationRunning) return;
+    versionDeviationRunning = true;
+    const status = document.getElementById('version-compare-status');
+    const button = document.getElementById('btn-version-deviation');
+    if (button) button.disabled = true;
+    const ko = state.language === 'ko';
+    const ghostAtStart = versionGhost;
+    const show = fraction => {
+        if (status) status.textContent = ko ? `계산 중 ${Math.round(fraction * 100)}%` : `MEASURING ${Math.round(fraction * 100)}%`;
+    };
+    show(0);
+    computeVersionDeviation(show).then(result => {
+        versionDeviationRunning = false;
+        // The overlay may have been closed or replaced while this ran.
+        if (!result || versionGhost !== ghostAtStart) { updateVersionCompareUi(); return; }
+        versionDeviation = result;
+        applyDeviationColours(result);
+        addConsoleLog(`[VERSION] Inner difference measured in ${Math.round(result.ms)}ms (${result.v2ToV1.count + result.v1ToV2.count} points).`, 'success');
+        updateVersionCompareUi();
+    }).catch(err => {
+        versionDeviationRunning = false;
+        console.error('Version deviation failed', err);
+        updateVersionCompareUi();
+    });
 }

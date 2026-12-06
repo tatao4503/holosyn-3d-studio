@@ -112,6 +112,7 @@ const requiredAssetFiles = [
 ];
 
 const htmlSelectors = [
+  'welcome-drop-note',
   'btn-boot-system',
   'btn-archive-backup',
   'btn-stage-only',
@@ -372,6 +373,18 @@ const appNeedles = [
   'function syncVersionGhost',
   'function withVersionGhostHidden',
   'function versionDeltaComparable',
+  // Inner difference: distance to the surface, both directions.
+  'function pointTriangleDistanceSq',
+  'function nearestSurfaceDistance',
+  'const v1ToV2 = await measureOneWay(v1Verts, v2Tris, tolerance,',
+  'function dedupePoints',
+  'function yieldToBrowser',
+  'if (i < n) await yieldToBrowser();',
+  'versionYieldWaiters.push(resolve);',
+  'function holdDropUntilBoot',
+  'holdDropUntilBoot(e.dataTransfer.files);',
+  'setTimeout(() => handleUploadFiles(held), 350);',
+  'const v2Tris = collectRawTriangles(versionGhost, ghostInverse);',
   // One missing script must not stop the boot button from being wired.
   'const runStartup = (name, init) => {',
   // A link never carries the model: the viewer must not show a substitute
@@ -659,6 +672,7 @@ const managerNeedles = [
 ];
 
 const cssNeedles = [
+  '.welcome-drop-note[hidden] { display: none; }',
   // Hiding the panels alone left the stage in the first grid cell, and the
   // hidden attribute does nothing without this override.
   'body.stage-only #app-container',
@@ -873,10 +887,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261206-keys4'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261206-keys4'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261206-keys4'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261206-keys4'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261206-deviation7'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261206-deviation7'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261206-deviation7'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261206-deviation7'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');
