@@ -30,6 +30,7 @@ function openQrShareModal() {
         return;
     }
     const built = buildShareUrl();
+    noteModelNotInLink();
     let qrTarget = built.url;
     let note = state.language === 'ko'
         ? '공유 링크를 QR로 변환했습니다. 관객이 카메라로 스캔하면 같은 발표 장면이 폰에서 열립니다.'

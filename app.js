@@ -292,7 +292,8 @@ const translations = {
 const state = {
     uiMode: 'beginner',           // 'beginner' or 'pro' - Beginner is default clean mode
     viewerMode: false,            // V2 audience-facing, read-only shared scene
-    stageOnly: false,             // presenter's own screen, projected: chrome hidden, camera still theirs
+    stageOnly: false,
+    linkedModelMissing: false,    // a share link of an imported model, opened where the model is not             // presenter's own screen, projected: chrome hidden, camera still theirs
     benchMode: false,             // BENCH: the everyday door — open, inspect, measure; presentation UI folded away
     exhibitionMode: false,        // V2 offline-ready, unattended viewer loop
     exhibitionPaused: false,
@@ -1996,6 +1997,7 @@ async function copyComparisonLink() {
     }
 
     const result = buildShareUrl({ viewer: true, includeComparison: true });
+    noteModelNotInLink();
     const copied = await copyTextToClipboard(result.url);
     if (!copied) {
         try {
@@ -2255,6 +2257,7 @@ function finishRevealExperience(options = {}) {
 
 function startRevealExperience() {
     if (!state.revealMode || !state.engineBooted || !activeModelGroup || state.revealRunning) return false;
+    if (state.linkedModelMissing) return false;
     if (state.isShowcaseMode) stopCinematicPresentation();
     clearRevealSequenceTimers();
     state.revealRunning = true;
@@ -2322,6 +2325,7 @@ function scheduleExhibitionComparisonCycle() {
 
 function startExhibitionMode() {
     if (!state.exhibitionMode || !state.engineBooted) return false;
+    if (state.linkedModelMissing) return false;
     state.exhibitionPaused = false;
     document.body.classList.add('exhibition-mode');
     showExhibitionControls();
@@ -2497,6 +2501,8 @@ function refreshViewerModeUi() {
     if (status) {
         if (!state.engineBooted) {
             status.textContent = 'LOADING SCENE';
+        } else if (state.linkedModelMissing) {
+            status.textContent = 'MODEL NOT IN LINK';
         } else if (state.revealMode && state.revealRunning) {
             status.textContent = `REVEAL ${String(state.revealPhaseIndex).padStart(2, '0')}/08`;
         } else if (state.revealMode && state.revealCompleted) {
@@ -2549,10 +2555,18 @@ function initDoorLinks() {
 // Which gesture the hint names depends on the pointer, not on the door —
 // a presenter on a phone cannot double-click either.
 function applyPointerHintCopy() {
-    const hint = document.getElementById('viewport-annotation-hint-text');
-    if (!hint) return;
     const ko = state.language === 'ko';
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    // STAGE's welcome card also said "드래그 앤 드롭" on a phone; BENCH sets
+    // its own copy, so only STAGE's is corrected here.
+    if (coarse && !state.benchMode) {
+        const f1d = document.querySelector('[data-i18n="intro_feature1_desc"]');
+        if (f1d) f1d.textContent = ko
+            ? '.glb, .gltf, .obj, .stl 파일을 골라 바로 시제품을 3D로 띄웁니다.'
+            : 'Pick a .glb, .gltf, .obj or .stl file and the prototype appears in 3D.';
+    }
+    const hint = document.getElementById('viewport-annotation-hint-text');
+    if (!hint) return;
     hint.textContent = coarse
         ? (ko ? '두 번 탭하면 그 자리에 주석이 붙습니다' : 'Double-tap the model to pin a note')
         : (ko ? '더블 클릭하면 그 자리에 주석이 붙습니다' : 'Double-click the model to pin a note');

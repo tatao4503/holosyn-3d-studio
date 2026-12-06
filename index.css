@@ -8482,3 +8482,52 @@ body.bench-mode #mobile-toolbar [data-action="timeline"] {
     gap: 6px;
     flex-wrap: wrap;
 }
+
+/* A link opened without its model: say so in the viewer, where toasts are
+   hidden, instead of leaving someone else's product on the stage. */
+.viewer-missing-model {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 400;
+    width: min(420px, calc(100vw - 40px));
+    padding: 20px 22px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 159, 10, 0.35);
+    background: rgba(12, 14, 18, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    text-align: left;
+    pointer-events: auto;
+}
+
+.viewer-missing-model strong {
+    display: block;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.4;
+    color: #ffb340;
+    margin-bottom: 8px;
+}
+
+.viewer-missing-model p {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-muted);
+}
+
+/* The reveal's opening card is hidden only once the sequence completes, so
+   a reveal that never starts left "SYSTEM STANDBY" over the explanation. */
+html.reveal-requested body.linked-model-missing #reveal-experience,
+body.linked-model-missing #reveal-experience {
+    display: none !important;
+}
+
+/* Play, part stepping and material views all act on a model that is not
+   here; the part count left on it was the boot sample's. */
+body.linked-model-missing .viewer-controlbar {
+    display: none !important;
+}

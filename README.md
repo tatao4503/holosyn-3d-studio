@@ -410,7 +410,7 @@ Multi-part 3D models work best for exploded views and part labels. HOLOSYN reads
 - The AI assistant is optional. Use `SESSION` for temporary demo keys, `SAVE` only for your own device, and `CLEAR` before handoff.
 - Real-time collaboration and AI requests still require internet access even though their interface modules load locally.
 - Exports are handled by the browser download system.
-- Share Links embed presentation state only. Use the Portable Project controls when the model binary must be included; `.holosyn` bundles embed a normalized GLB up to 80MB.
+- Share Links embed presentation state only. When the scene is of an imported model, the presenter is told on making the link, and the recipient sees a notice saying the model is not in the link — never a built-in sample under the sender's product name. Use the Portable Project controls when the model binary must be included; `.holosyn` bundles embed a normalized GLB up to 80MB.
 - Offline Exhibition links restore built-in models and URL state. For a custom model, prepare the booth computer with a Portable Project before going offline.
 - For a clean presentation, start with a Demo Scene Preset or `데모 런`, run Final Pass to lock HQ Boost and a fresh snapshot, then export the Rehearsal Runbook or one-click Demo Pack when Final Readiness reaches Demo Ready or better.
 - Project Snapshots store presentation settings and timeline state in this browser. Custom model files are not embedded; drop the file again if a restored custom setup needs its original GLB/OBJ/image.
