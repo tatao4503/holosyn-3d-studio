@@ -471,9 +471,13 @@ function initStageTools() {
         if (event.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable)) return;
         if (event.shiftKey && event.key.toLowerCase() === 'p') {
             event.preventDefault();
+            if (stageShortcutBlockedOnBench()) return;
             toggleStagePointer();
         }
-        else if (event.key === 't' || event.key === 'T') toggleStageTimer();
+        else if (event.key === 't' || event.key === 'T') {
+            if (stageShortcutBlockedOnBench()) return;
+            toggleStageTimer();
+        }
         else if (event.key === 'Escape') { closeQrShareModal(); if (state.stageTools.pointerActive) toggleStagePointer(false); }
     });
     if (typeof speechSynthesis !== 'undefined' && speechSynthesis.onvoiceschanged === null) {

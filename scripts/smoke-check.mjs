@@ -379,8 +379,14 @@ const appNeedles = [
   "state.linkedModelMissing = snapshot?.model?.activePreset === 'custom' && !uploadedMeshGroup;",
   'function showLinkedModelMissing',
   'function noteModelNotInLink',
+  // Presenting shortcuts must not act on folded STAGE tools in BENCH.
+  'function stageShortcutBlockedOnBench',
+  'function setWelcomeFocusTrap',
+  'if (!state.viewerMode) setWelcomeFocusTrap(true);',
+  'if (stageShortcutBlockedOnBench()) return;',
   'if (state.linkedModelMissing) return false;',
   "runStartup('initStageOnlyMode', () => initStageOnlyMode());",
+  "runStartup('applyShareStateFromUrl', () => applyShareStateFromUrl());",
   "runLate('initArchiveSystem', () => initArchiveSystem());",
   'const triangles = parsedStl.userData.stlTriangleCount || 0;',
   'return withVersionGhostHidden(() => exportActiveModelGlbInner());',
@@ -660,6 +666,7 @@ const cssNeedles = [
   'body.bench-mode #mobile-toolbar [data-action="timeline"]',
   'body.linked-model-missing #reveal-experience',
   'body.linked-model-missing .viewer-controlbar',
+  'body.bench-mode #stage-pointer-canvas,',
   'body.stage-only #hud-center-stage',
   '[hidden] {',
   '.timeline-editor-panel.panel-open',
@@ -866,10 +873,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261206-linkmodel5'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261206-linkmodel5'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261206-linkmodel5'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261206-linkmodel5'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261206-keys4'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261206-keys4'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261206-keys4'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261206-keys4'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');

@@ -8342,6 +8342,14 @@ body.viewer-mode #btn-go-bench { display: none !important; }
    for a presenter at a desk. */
 
 /* Timeline is a staged-presentation tool; it has no place on the bench. */
+/* Belt and braces for the keyboard guard: if the live pointer is ever on in
+   BENCH, its toolbar is folded away, so the canvas must not take clicks. */
+body.bench-mode #stage-pointer-canvas,
+body.bench-mode #stage-pointer-canvas.active {
+    pointer-events: none !important;
+    display: none !important;
+}
+
 body.bench-mode #mobile-toolbar [data-action="timeline"] {
     display: none !important;
 }

@@ -2735,6 +2735,22 @@ function initViewerMode() {
 // Start the welcome modal boot sequence
 // Both startup sequences report through here, once, so a missing file is
 // said out loud a single time however many initialisers it took down.
+function setWelcomeFocusTrap(on) {
+    const modal = document.getElementById('welcome-modal');
+    if (!modal) return;
+    const open = on && getComputedStyle(modal).display !== 'none';
+    Array.from(document.body.children).forEach(child => {
+        // Never mark an ancestor of the dialog inert, or the dialog goes with it.
+        if (child === modal || child.contains(modal) || child.id === 'mac-toast-container' || child.tagName === 'SCRIPT') return;
+        if (open) child.setAttribute('inert', '');
+        else child.removeAttribute('inert');
+    });
+    if (open) {
+        const boot = document.getElementById('btn-boot-system');
+        if (boot && !boot.disabled) boot.focus({ preventScroll: true });
+    }
+}
+
 let startupFailureNoticeShown = false;
 function announceStartupFailures(names) {
     if (!names.length) return;
@@ -2792,6 +2808,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (state.engineBooted) return;
             state.engineBooted = true;
             bootBtn.disabled = true;
+            setWelcomeFocusTrap(false);
             initThreeEngine();
             loadPresetModel(state.activePreset);
             if (state.pendingShareState) {
@@ -2839,7 +2856,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    applyShareStateFromUrl();
+    // The welcome declares aria-modal, but focus walked straight past it into
+    // the studio behind: 33 Tab presses to reach the one button that matters.
+    // While it is up, everything else is inert and the boot button has focus,
+    // so Enter starts the app.
+    if (!state.viewerMode) setWelcomeFocusTrap(true);
+
+    // Last call into another file before the viewer auto-boot below; if the
+    // share-links script is missing, skip it rather than strand a viewer on a
+    // screen that never starts.
+    runStartup('applyShareStateFromUrl', () => applyShareStateFromUrl());
+    announceStartupFailures(startupFailures.filter(name => name === 'applyShareStateFromUrl'));
     if (state.viewerMode) {
         requestAnimationFrame(() => {
             if (bootBtn && !bootBtn.disabled && !state.engineBooted) bootBtn.click();
@@ -10527,6 +10554,27 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================================================
 
 // Keyboard Shortcuts System (v3.8)
+// Presenting shortcuts (P showcase, Shift+P live pointer, T pitch timer) act
+// on STAGE tools that BENCH folds away. On the bench they still fired: P set
+// the camera moving with its stop button hidden, and Shift+P laid an
+// invisible canvas over the stage that swallowed every click — no orbit, no
+// measuring, nothing on screen to say why. They are ignored there now, with
+// one note saying where they live.
+let stageShortcutNoteShown = false;
+function stageShortcutBlockedOnBench() {
+    if (!state.benchMode) return false;
+    if (!stageShortcutNoteShown) {
+        stageShortcutNoteShown = true;
+        showNotification(
+            state.language === 'ko' ? '발표용 단축키입니다' : 'A Presenting Shortcut',
+            state.language === 'ko'
+                ? 'P(쇼케이스)·Shift+P(포인터)·T(타이머)는 STAGE에서 씁니다. 헤더의 STAGE 단추로 지금 장면 그대로 넘어갈 수 있습니다.'
+                : 'P (showcase), Shift+P (pointer) and T (timer) are STAGE shortcuts. The STAGE button in the header takes this scene there as it is.'
+        );
+    }
+    return true;
+}
+
 function initKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
         // Skip if user is typing in an input/textarea
@@ -10616,6 +10664,7 @@ function initKeyboardShortcuts() {
             case 'p': // Showcase mode
                 if (e.shiftKey) break;
                 e.preventDefault();
+                if (stageShortcutBlockedOnBench()) break;
                 const showcaseBtn = document.getElementById('btn-showcase-toggle');
                 if (showcaseBtn) showcaseBtn.click();
                 break;
