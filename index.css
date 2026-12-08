@@ -8555,3 +8555,18 @@ body.linked-model-missing .viewer-controlbar {
 
 .version-deviation-btn { width: 100%; margin: 2px 0 8px; }
 .version-deviation-result { display: grid; gap: 4px; margin-bottom: 6px; }
+.version-deviation-goto {
+    grid-column: 2 / -1;
+    justify-self: start;
+    background: none;
+    border: none;
+    padding: 2px 0 4px;
+    font: inherit;
+    font-size: 10px;
+    color: #ff9f0a;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+.version-deviation-goto:hover { color: #ffb340; }
+.version-deviation-goto:focus-visible { outline: 2px solid #ff9f0a; outline-offset: 2px; border-radius: 3px; }

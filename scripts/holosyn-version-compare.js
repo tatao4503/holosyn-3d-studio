@@ -58,6 +58,7 @@ function clearVersionGhost(options = {}) {
     versionGhost = null;
     versionGhostInfo = null;
     versionDeviation = null;
+    versionDeviationMarker = null;
     updateVersionCompareUi();
     if (!options.silent) addConsoleLog('[VERSION] Comparison cleared.', 'info');
 }
@@ -306,7 +307,7 @@ function updateVersionCompareUi() {
             lines.className = 'version-deviation-result';
             const fmt = units => formatVersionSize(units);
             const pct = share => `${(share * 100).toFixed(share > 0 && share < 0.01 ? 2 : 1)}%`;
-            const add = (label, oneWay) => {
+            const add = (label, oneWay, side) => {
                 const line = document.createElement('div');
                 line.className = 'version-compare-row' + (oneWay.max > r.tolerance ? ' is-changed' : '');
                 const a = document.createElement('span');
@@ -318,10 +319,21 @@ function updateVersionCompareUi() {
                     ? (ko ? `최대 ${fmt(oneWay.max)} · ${pct(oneWay.beyondShare)}` : `max ${fmt(oneWay.max)} · ${pct(oneWay.beyondShare)}`)
                     : (ko ? '같음' : 'same');
                 line.append(a, b, c);
+                if (oneWay.max > r.tolerance && oneWay.maxPoint) {
+                    const go = document.createElement('button');
+                    go.type = 'button';
+                    go.className = 'version-deviation-goto';
+                    go.textContent = ko ? '가장 먼 곳 보기 →' : 'Show the furthest point →';
+                    go.setAttribute('aria-label', ko
+                        ? `${label}: 가장 많이 달라진 곳으로 카메라 이동`
+                        : `${label}: move the camera to the largest difference`);
+                    go.addEventListener('click', () => focusVersionDeviationPoint(side));
+                    line.appendChild(go);
+                }
                 lines.appendChild(line);
             };
-            add(ko ? '주황 쪽에서 달라진 면' : 'Changed in orange', r.v2ToV1);
-            add(ko ? '원래 쪽에만 있던 면' : 'Only in the original', r.v1ToV2);
+            add(ko ? '주황 쪽에서 달라진 면' : 'Changed in orange', r.v2ToV1, 'v2ToV1');
+            add(ko ? '원래 쪽에만 있던 면' : 'Only in the original', r.v1ToV2, 'v1ToV2');
             body.appendChild(lines);
             const method = document.createElement('p');
             method.className = 'version-compare-note';
@@ -592,7 +604,7 @@ async function measureOneWay(fromVerts, toTris, tolerance, onProgress) {
     await yieldToBrowser();
     const n = unique.length / 3;
     const uniqueDistances = new Float32Array(n);
-    let max = 0, beyond = 0;
+    let max = 0, beyond = 0, maxIndex = -1;
     const CHUNK_MS = 40;
     let i = 0;
     while (i < n) {
@@ -600,7 +612,7 @@ async function measureOneWay(fromVerts, toTris, tolerance, onProgress) {
         while (i < n && performance.now() - sliceStart < CHUNK_MS) {
             const d = nearestSurfaceDistance(grid, unique[i * 3], unique[i * 3 + 1], unique[i * 3 + 2]);
             uniqueDistances[i] = d;
-            if (d > max) max = d;
+            if (d > max) { max = d; maxIndex = i; }
             if (d > tolerance) beyond++;
             i++;
         }
@@ -610,7 +622,12 @@ async function measureOneWay(fromVerts, toTris, tolerance, onProgress) {
     // Per-vertex distances, for colouring the mesh as it is stored.
     const distances = new Float32Array(map.length);
     for (let v = 0; v < map.length; v++) distances[v] = uniqueDistances[map[v]];
-    return { distances, max, beyondShare: n ? beyond / n : 0, count: n };
+    // Where the largest difference is, in the raw file frame, so the bench can
+    // take the eye there instead of leaving the user to hunt for the red.
+    const maxPoint = maxIndex >= 0
+        ? [unique[maxIndex * 3], unique[maxIndex * 3 + 1], unique[maxIndex * 3 + 2]]
+        : null;
+    return { distances, max, maxPoint, beyondShare: n ? beyond / n : 0, count: n };
 }
 
 async function computeVersionDeviation(onProgress) {
@@ -671,6 +688,7 @@ function applyDeviationColours(result) {
 }
 
 function clearDeviationColours() {
+    clearVersionDeviationMarker();
     if (!versionGhost) return;
     versionGhost.traverse(node => {
         if (!node.isMesh) return;
@@ -714,4 +732,84 @@ function toggleVersionDeviation() {
         console.error('Version deviation failed', err);
         updateVersionCompareUi();
     });
+}
+
+// ---------------------------------------------------------------------------
+// Furthest point — the colours say "somewhere red", this takes the eye there.
+// A marker of fixed screen size sits on the point (a child of the overlay, so
+// it follows the model and is hidden with it for exports), and the camera
+// glides to it the same way the front/top views do.
+// ---------------------------------------------------------------------------
+
+let versionDeviationMarker = null;
+let versionDeviationMarkerTexture = null;
+
+function getDeviationMarkerTexture() {
+    if (versionDeviationMarkerTexture) return versionDeviationMarkerTexture;
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.strokeStyle = '#ff3b30';
+    g.lineWidth = 10;
+    g.beginPath(); g.arc(size / 2, size / 2, size / 2 - 10, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(size / 2, size / 2, 9, 0, Math.PI * 2); g.fill();
+    versionDeviationMarkerTexture = new THREE.CanvasTexture(canvas);
+    return versionDeviationMarkerTexture;
+}
+
+function clearVersionDeviationMarker() {
+    if (versionDeviationMarker) {
+        if (versionDeviationMarker.parent) versionDeviationMarker.parent.remove(versionDeviationMarker);
+        versionDeviationMarker.material.dispose();
+    }
+    versionDeviationMarker = null;
+}
+
+function focusVersionDeviationPoint(side) {
+    const oneWay = versionDeviation && versionDeviation[side];
+    if (!versionGhost || !oneWay || !oneWay.maxPoint || !camera || !controls) return;
+    clearVersionDeviationMarker();
+
+    // Both sides were measured in their own root frame, and the overlay root
+    // copies the main root's transform, so either point sits in the overlay.
+    const marker = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: getDeviationMarkerTexture(),
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        sizeAttenuation: false
+    }));
+    marker.name = 'version-deviation-marker';
+    marker.renderOrder = 999;
+    marker.raycast = () => {}; // not a surface: double-click notes land on the model
+    marker.position.set(oneWay.maxPoint[0], oneWay.maxPoint[1], oneWay.maxPoint[2]);
+    versionGhost.add(marker);
+    versionGhost.updateMatrixWorld(true);
+    const worldScale = new THREE.Vector3();
+    versionGhost.getWorldScale(worldScale);
+    const s = 0.045 / Math.max(worldScale.x, 1e-9);
+    marker.scale.set(s, s, 1);
+    versionDeviationMarker = marker;
+
+    const world = new THREE.Vector3();
+    marker.getWorldPosition(world);
+
+    // Hold the scene still and glide there, keeping the current viewing angle.
+    state.cameraMode = 'manual';
+    controls.autoRotate = false;
+    document.querySelectorAll('.camera-dock-btn[data-view]').forEach(btn => btn.classList.remove('active-dock'));
+    const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
+    const currentDistance = dir.length() || 1;
+    dir.normalize();
+    const distance = Math.min(controls.maxDistance || 20, Math.max((controls.minDistance || 0) + 0.2, currentDistance * 0.6));
+    targetCameraTarget.copy(world);
+    targetCameraPosition.copy(world).addScaledVector(dir, distance);
+
+    const ko = state.language === 'ko';
+    const which = side === 'v2ToV1' ? (ko ? '주황 쪽' : 'orange') : (ko ? '원래 쪽' : 'original');
+    addConsoleLog(ko
+        ? `[VERSION] 가장 많이 달라진 곳(${which}): ${formatVersionSize(oneWay.max)}`
+        : `[VERSION] Largest difference (${which}): ${formatVersionSize(oneWay.max)}`, 'info');
 }

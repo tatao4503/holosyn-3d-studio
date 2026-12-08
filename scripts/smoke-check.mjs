@@ -381,6 +381,10 @@ const appNeedles = [
   'function yieldToBrowser',
   'if (i < n) await yieldToBrowser();',
   'versionYieldWaiters.push(resolve);',
+  'function focusVersionDeviationPoint',
+  'function clearVersionDeviationMarker',
+  'if (d > max) { max = d; maxIndex = i; }',
+  "marker.raycast = () => {};",
   'function holdDropUntilBoot',
   'holdDropUntilBoot(e.dataTransfer.files);',
   'setTimeout(() => handleUploadFiles(held), 350);',
@@ -672,6 +676,7 @@ const managerNeedles = [
 ];
 
 const cssNeedles = [
+  '.version-deviation-goto {',
   '.welcome-drop-note[hidden] { display: none; }',
   // Hiding the panels alone left the stage in the first grid cell, and the
   // hidden attribute does nothing without this override.
@@ -887,10 +892,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261206-deviation7'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261206-deviation7'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261206-deviation7'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261206-deviation7'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261208-goto1'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261208-goto1'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261208-goto1'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261208-goto1'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');
