@@ -42,6 +42,7 @@
 | 클라이언트가 보낸 파일 검토 | BENCH | 치수, 분해도, A/B 비교 |
 | v1을 고쳐 v2를 만들었을 때 | BENCH | 버전 겹쳐보기 — 같은 축척·같은 원점에 겹치고 축별 크기 변화 표시, 안쪽 차이(면까지 거리)는 색으로 |
 | 출력 전 벽 두께·속을 볼 때 | BENCH | 단면 보기 — 파일 축으로 자르고 잘린 면을 붉게 채움 |
+| 슬라이서에 넘기기 전 | BENCH | 출력 점검 — 열린 모서리·3면 이상 모서리·뒤집힌 면을 세고 표시, 닫혀 있으면 부피 |
 | 몇 달 뒤 다시 찾기 | BENCH | 보관함 — 모델·썸네일·날짜가 이 브라우저에 남음 |
 | 다른 노트북으로 옮기기 | 둘 다 | `휴대용 프로젝트` — 모델까지 한 파일로 |
 | 공모전·데모데이 5분 발표 | STAGE | `30s PITCH` 로 순서 잡고, `무대만` 으로 프로젝터에 |
@@ -304,6 +305,7 @@ Use this after leaving the project alone for a few days:
 - `scripts/holosyn-sample-models.js` owns the five procedural sample prototypes.
 - `scripts/holosyn-version-compare.js` owns the version overlay: a second file laid over the first on the same scale and origin, with the per-axis size change, and the inner difference: nearest point-to-surface distance both ways, on a uniform grid, measured in chunks so the page keeps drawing.
 - `scripts/holosyn-section.js` owns the section view: a clipping plane in the model's own frame, cut faces filled by drawing back faces in one colour, fill meshes kept outside the model group.
+- `scripts/holosyn-print-check.js` owns the print check: per-mesh weld by position, edge use counts and winding, signed volume when closed, problem edges drawn as instanced bars outside the model group.
 - `scripts/holosyn-portable-project.js` owns `.holosyn` export/import and the GLB re-export it is built on.
 - `scripts/holosyn-archive.js` owns the prototype archive: IndexedDB records with the model as GLB, stage thumbnail, and date.
 - `scripts/holosyn-share-links.js` owns the URL-hash share state and the viewer / exhibition / reveal links built from it.

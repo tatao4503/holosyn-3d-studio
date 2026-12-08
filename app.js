@@ -2799,6 +2799,7 @@ document.addEventListener('DOMContentLoaded', () => {
     runStartup('initMeasurementScaleControls', () => initMeasurementScaleControls());
     runStartup('initVersionCompareControls', () => initVersionCompareControls());
     runStartup('initSectionControls', () => initSectionControls());
+    runStartup('initPrintCheckControls', () => initPrintCheckControls());
     runStartup('initRadar', () => initRadar());
     announceStartupFailures(startupFailures);
     
@@ -2938,6 +2939,7 @@ function updateLanguageHTML(lang) {
     if (typeof updateMeasurementScaleUi === 'function') updateMeasurementScaleUi();
     if (typeof updateVersionCompareUi === 'function') updateVersionCompareUi();
     if (typeof updateSectionUi === 'function') updateSectionUi();
+    if (typeof updatePrintCheckUi === 'function') updatePrintCheckUi();
     applyPointerHintCopy();
     if (state.benchMode) applyBenchCopy();
 }
@@ -7883,10 +7885,12 @@ function renderLoop(timestamp, frame) {
             // earlier left the overlay a frame behind.
             if (typeof syncVersionGhost === 'function') syncVersionGhost();
             if (typeof syncSectionView === 'function') syncSectionView();
+            if (typeof syncPrintCheck === 'function') syncPrintCheck();
             composer.render();
         } else {
             if (typeof syncVersionGhost === 'function') syncVersionGhost();
             if (typeof syncSectionView === 'function') syncSectionView();
+            if (typeof syncPrintCheck === 'function') syncPrintCheck();
             renderer.render(scene, camera);
         }
     }

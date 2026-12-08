@@ -8613,3 +8613,46 @@ body.linked-model-missing .viewer-controlbar {
     color: var(--text-muted);
 }
 .section-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+
+/* Print check — is each mesh a closed solid */
+.print-check-panel {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid rgba(48, 209, 88, 0.24);
+    border-radius: 12px;
+    background: rgba(48, 209, 88, 0.04);
+}
+.print-check-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+.print-check-header strong { color: var(--text-muted); }
+.print-check-header strong.is-ok { color: #30d158; }
+.print-check-header strong.is-bad { color: #ff453a; }
+.print-check-body p {
+    margin: 0 0 8px;
+    font-family: var(--font-ui);
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+.print-check-body .print-check-parts { color: #ffd60a; }
+.print-check-table { display: grid; gap: 4px; margin-bottom: 8px; }
+.print-check-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+}
+.print-check-row strong { font-weight: 600; color: var(--text-main, #e8eefc); }
+.print-check-row.is-bad strong { color: #ff453a; }
+.print-check-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.print-check-actions [hidden] { display: none; }
