@@ -2798,6 +2798,7 @@ document.addEventListener('DOMContentLoaded', () => {
     runStartup('initStageOnlyMode', () => initStageOnlyMode());
     runStartup('initMeasurementScaleControls', () => initMeasurementScaleControls());
     runStartup('initVersionCompareControls', () => initVersionCompareControls());
+    runStartup('initSectionControls', () => initSectionControls());
     runStartup('initRadar', () => initRadar());
     announceStartupFailures(startupFailures);
     
@@ -2936,6 +2937,7 @@ function updateLanguageHTML(lang) {
     if (typeof applyStageOnlyCopy === 'function') applyStageOnlyCopy();
     if (typeof updateMeasurementScaleUi === 'function') updateMeasurementScaleUi();
     if (typeof updateVersionCompareUi === 'function') updateVersionCompareUi();
+    if (typeof updateSectionUi === 'function') updateSectionUi();
     applyPointerHintCopy();
     if (state.benchMode) applyBenchCopy();
 }
@@ -4354,6 +4356,12 @@ function setMeasurementScale(mmPerUnit, basis) {
         if (typeof persistSavedMeasurements === 'function') persistSavedMeasurements();
         if (typeof updateMeasurementsPanel === 'function') updateMeasurementsPanel();
     }
+}
+
+// Hits on the part a section cut has removed are not on anything drawn.
+function visibleSectionHits(hits) {
+    if (typeof sectionHidesPoint !== 'function') return hits;
+    return hits.filter(hit => !sectionHidesPoint(hit.point));
 }
 
 function formatMeasurementDistance(baseUnits) {
@@ -7846,7 +7854,13 @@ function renderLoop(timestamp, frame) {
             // While projecting an image, raise the bloom threshold and soften strength
             // so complex images keep their detail (only true highlights bloom).
             if (bloomPass) {
-                if (state.materialView === 'product') {
+                if (typeof sectionState !== 'undefined' && sectionState.active) {
+                    // Cutting is for reading wall thickness; a full glow
+                    // washes the thin red cut faces into the white model.
+                    bloomPass.threshold = 0.72;
+                    bloomPass.strength = 0.28;
+                    bloomPass.radius = 0.3;
+                } else if (state.materialView === 'product') {
                     bloomPass.threshold = 0.64;
                     bloomPass.strength = state.visualQualityBoost ? 0.42 : 0.34;
                     bloomPass.radius = 0.32;
@@ -7868,9 +7882,11 @@ function renderLoop(timestamp, frame) {
             // tuner move the main model in their own callbacks, so syncing
             // earlier left the overlay a frame behind.
             if (typeof syncVersionGhost === 'function') syncVersionGhost();
+            if (typeof syncSectionView === 'function') syncSectionView();
             composer.render();
         } else {
             if (typeof syncVersionGhost === 'function') syncVersionGhost();
+            if (typeof syncSectionView === 'function') syncSectionView();
             renderer.render(scene, camera);
         }
     }
@@ -9632,7 +9648,7 @@ function initSpatialDrawingEngine() {
         
         const meshes = [];
         activeModelGroup.traverse(c => { if (c.isMesh) meshes.push(c); });
-        const intersects = raycaster.intersectObjects(meshes);
+        const intersects = visibleSectionHits(raycaster.intersectObjects(meshes));
         
         if (intersects.length > 0) {
             const hit = intersects[0].point;
@@ -9674,7 +9690,7 @@ function initSpatialDrawingEngine() {
         
         const meshes = [];
         activeModelGroup.traverse(c => { if (c.isMesh) meshes.push(c); });
-        const intersects = raycaster.intersectObjects(meshes);
+        const intersects = visibleSectionHits(raycaster.intersectObjects(meshes));
         
         if (intersects.length > 0) {
             const hitMesh = intersects[0].object;
@@ -9825,7 +9841,7 @@ function initSpatialDrawingEngine() {
             
             const meshes = [];
             activeModelGroup.traverse(c => { if (c.isMesh) meshes.push(c); });
-            const intersects = raycaster.intersectObjects(meshes);
+            const intersects = visibleSectionHits(raycaster.intersectObjects(meshes));
             
             if (intersects.length > 0) {
                 const hit = intersects[0].point;
@@ -10012,7 +10028,7 @@ function traceViewportIntersection() {
     if (!renderer || !scene || !camera || !activeModelGroup) return;
     
     raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObjects(activeModelGroup.children, true);
+    const intersects = visibleSectionHits(raycaster.intersectObjects(activeModelGroup.children, true));
     
     if (intersects.length > 0) {
         const hit = intersects[0].point;
@@ -10881,7 +10897,7 @@ function initSpatialInteractiveCallouts() {
         raycaster.setFromCamera(mouse, camera);
         
         // Find intersections within active models
-        const intersects = raycaster.intersectObjects(activeModelGroup.children, true);
+        const intersects = visibleSectionHits(raycaster.intersectObjects(activeModelGroup.children, true));
         
         // Filter out sparkles, helpers, base mesh, or rays
         const validIntersections = intersects.filter(intersect => {

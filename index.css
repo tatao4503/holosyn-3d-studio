@@ -8570,3 +8570,46 @@ body.linked-model-missing .viewer-controlbar {
 }
 .version-deviation-goto:hover { color: #ffb340; }
 .version-deviation-goto:focus-visible { outline: 2px solid #ff9f0a; outline-offset: 2px; border-radius: 3px; }
+
+/* Section view — cut the model along its own axis */
+.section-panel {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid rgba(210, 52, 74, 0.28);
+    border-radius: 12px;
+    background: rgba(210, 52, 74, 0.05);
+}
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+.section-header strong { color: #ff6b7f; }
+.section-axes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.section-axis-btn {
+    padding: 6px 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+}
+.section-axis-btn.active { border-color: #ff6b7f; color: #ffd6dc; background: rgba(210, 52, 74, 0.22); }
+.section-axis-btn:focus-visible { outline: 2px solid #ff6b7f; outline-offset: 2px; }
+.section-range { width: 100%; accent-color: #ff6b7f; margin: 0 0 6px; }
+.section-range:disabled { opacity: 0.4; }
+.section-readout {
+    margin: 0 0 8px;
+    font-family: var(--font-ui);
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+.section-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
