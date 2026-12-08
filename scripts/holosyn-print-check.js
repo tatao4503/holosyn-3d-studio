@@ -237,6 +237,7 @@ function buildPrintCheckLines() {
 // Every frame before drawing: keep the edge lines on the model as it turns,
 // and drop a result that belongs to a model no longer on the bench.
 function syncPrintCheck() {
+    syncOverhangOverlay();
     if (!printCheckResult) return;
     const root = getPrintCheckRoot();
     if (root !== printCheckResult.root) {
@@ -269,6 +270,7 @@ function formatPrintVolume(units3) {
 }
 
 function updatePrintCheckUi() {
+    updateOverhangUi();
     const ko = state.language === 'ko';
     const status = document.getElementById('print-check-status');
     const body = document.getElementById('print-check-body');
@@ -362,10 +364,259 @@ function initPrintCheckControls() {
     const run = document.getElementById('btn-print-check');
     const toggle = document.getElementById('btn-print-check-edges');
     if (run) run.addEventListener('click', () => { runPrintCheck(); });
+    initOverhangControls();
     if (toggle) toggle.addEventListener('click', () => {
         printCheckShowEdges = !printCheckShowEdges;
         syncPrintCheck();
         updatePrintCheckUi();
     });
     updatePrintCheckUi();
+}
+
+// ---------------------------------------------------------------------------
+// Overhangs — faces that point down more steeply than the printer can bridge
+// need support. Measured from the build direction the maker picks: glTF says
+// +Y is up, STL and OBJ say nothing but slicers stand them on Z, so that is
+// the default and it is shown, not hidden.
+//
+// A face lying flat on the lowest level is on the bed, not overhanging.
+// ---------------------------------------------------------------------------
+
+const overhangState = { active: false, up: null, angle: 45 };
+let overhangResult = null;   // { root, up, angle, area, total, count }
+let overhangOverlay = null;  // scene-level mesh, follows the model root
+let overhangPending = false;
+
+function defaultOverhangUp(root) {
+    const ext = root && root.userData ? root.userData.sourceExtension : null;
+    return ext === 'stl' || ext === 'obj' ? 'z' : 'y';
+}
+
+// Triangles in the model's own frame, gathered once per model: moving the
+// angle slider only re-reads them.
+let overhangTriCache = null; // { root, tris: Float32Array }
+
+function collectOverhangTriangles(root) {
+    if (overhangTriCache && overhangTriCache.root === root) return overhangTriCache.tris;
+    root.updateMatrixWorld(true);
+    const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const m = new THREE.Matrix4();
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const parts = [];
+    let total = 0;
+    root.traverse(node => {
+        if (!node.isMesh || !node.geometry?.attributes?.position || node.isSkinnedMesh) return;
+        const pos = node.geometry.attributes.position;
+        const index = node.geometry.index;
+        const count = Math.floor((index ? index.count : pos.count) / 3);
+        parts.push({ node, pos, index, count });
+        total += count;
+    });
+    const tris = new Float32Array(total * 9);
+    let o = 0;
+    parts.forEach(({ node, pos, index, count }) => {
+        m.multiplyMatrices(inverse, node.matrixWorld);
+        // A mirrored part (negative scale) turns every face inside out.
+        const mirrored = m.determinant() < 0;
+        for (let t = 0; t < count; t++) {
+            a.fromBufferAttribute(pos, index ? index.getX(t * 3) : t * 3).applyMatrix4(m);
+            b.fromBufferAttribute(pos, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(m);
+            c.fromBufferAttribute(pos, index ? index.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(m);
+            const second = mirrored ? c : b, third = mirrored ? b : c;
+            tris[o++] = a.x; tris[o++] = a.y; tris[o++] = a.z;
+            tris[o++] = second.x; tris[o++] = second.y; tris[o++] = second.z;
+            tris[o++] = third.x; tris[o++] = third.y; tris[o++] = third.z;
+        }
+    });
+    overhangTriCache = { root, tris };
+    return tris;
+}
+
+function computeOverhangs(root, upAxis, angleDeg) {
+    const tris = collectOverhangTriangles(root);
+    const axis = upAxis === 'z' ? 2 : 1;
+    // Angle is measured from a vertical wall: a face needs support when it
+    // leans further than that towards the floor, i.e. -n·up > sin(angle).
+    const limit = Math.sin(THREE.MathUtils.degToRad(angleDeg));
+
+    let lowest = Infinity, highest = -Infinity;
+    for (let k = axis; k < tris.length; k += 3) {
+        const v = tris[k];
+        if (v < lowest) lowest = v;
+        if (v > highest) highest = v;
+    }
+    const bedTolerance = Math.max((highest - lowest) * 1e-4, 1e-9);
+
+    const marked = [];
+    let area = 0, total = 0, count = 0;
+    for (let o = 0; o < tris.length; o += 9) {
+        const abx = tris[o + 3] - tris[o], aby = tris[o + 4] - tris[o + 1], abz = tris[o + 5] - tris[o + 2];
+        const acx = tris[o + 6] - tris[o], acy = tris[o + 7] - tris[o + 1], acz = tris[o + 8] - tris[o + 2];
+        const nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+        const twice = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (twice === 0) continue;
+        const faceArea = twice / 2;
+        total += faceArea;
+        const down = -(axis === 2 ? nz : ny) / twice;
+        if (down <= limit) continue;
+        const top = Math.max(tris[o + axis], tris[o + 3 + axis], tris[o + 6 + axis]);
+        if (top - lowest <= bedTolerance) continue; // lying on the bed
+        area += faceArea;
+        count++;
+        for (let k = 0; k < 9; k++) marked.push(tris[o + k]);
+    }
+    return { root, up: upAxis, angle: angleDeg, area, total, count, positions: marked };
+}
+
+function clearOverhangOverlay() {
+    if (!overhangOverlay) return;
+    if (overhangOverlay.parent) overhangOverlay.parent.remove(overhangOverlay);
+    overhangOverlay.geometry.dispose();
+    overhangOverlay.material.dispose();
+    overhangOverlay = null;
+}
+
+function buildOverhangOverlay() {
+    clearOverhangOverlay();
+    if (!overhangResult || !overhangResult.positions.length || !scene) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(overhangResult.positions, 3));
+    overhangOverlay = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color: 0xbf5af2,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+    }));
+    overhangOverlay.name = 'overhang-overlay';
+    overhangOverlay.matrixAutoUpdate = false;
+    overhangOverlay.renderOrder = 997;
+    overhangOverlay.raycast = () => {};
+    scene.add(overhangOverlay);
+}
+
+function refreshOverhangs() {
+    overhangPending = false;
+    const root = getPrintCheckRoot();
+    if (!overhangState.active || !root) return;
+    if (!overhangState.up) overhangState.up = defaultOverhangUp(root);
+    overhangResult = computeOverhangs(root, overhangState.up, overhangState.angle);
+    buildOverhangOverlay();
+    updateOverhangUi();
+}
+
+// Slider drags fire faster than a large mesh can be re-measured; one pass per
+// frame is plenty.
+function scheduleOverhangRefresh() {
+    if (overhangPending) return;
+    overhangPending = true;
+    requestAnimationFrame(refreshOverhangs);
+}
+
+function setOverhangActive(on) {
+    overhangState.active = on;
+    if (on) {
+        overhangState.up = null; // re-read the default from the model on the bench
+        refreshOverhangs();
+    } else {
+        overhangResult = null;
+        overhangTriCache = null;
+        clearOverhangOverlay();
+    }
+    updateOverhangUi();
+}
+
+function syncOverhangOverlay() {
+    if (!overhangState.active) return;
+    const root = getPrintCheckRoot();
+    if (!overhangResult || overhangResult.root !== root) {
+        // A different model came onto the bench: measure that one instead.
+        overhangState.up = null;
+        if (root) refreshOverhangs(); else { overhangResult = null; clearOverhangOverlay(); updateOverhangUi(); }
+        return;
+    }
+    if (!overhangOverlay) return;
+    overhangOverlay.visible = isNodeShownForPrint(root);
+    root.updateMatrixWorld();
+    overhangOverlay.matrix.copy(root.matrixWorld);
+    overhangOverlay.matrixWorldNeedsUpdate = true;
+    // Cut together with the model when the section view is on.
+    const wantPlanes = typeof sectionState !== 'undefined' && sectionState.active ? sectionPlanes : null;
+    if (overhangOverlay.material.clippingPlanes !== wantPlanes) {
+        overhangOverlay.material.clippingPlanes = wantPlanes;
+        overhangOverlay.material.needsUpdate = true;
+    }
+}
+
+function formatPrintArea(units2) {
+    const { mmPerUnit, basis } = state.measurementScale || {};
+    if (!mmPerUnit || basis === 'none') return `${units2.toFixed(3)} u²`;
+    const mm2 = units2 * mmPerUnit * mmPerUnit;
+    const text = mm2 >= 100 ? `${(mm2 / 100).toFixed(2)} cm²` : `${mm2.toFixed(1)} mm²`;
+    return basis === 'gltf' ? text : `${text}*`;
+}
+
+function updateOverhangUi() {
+    const ko = state.language === 'ko';
+    const toggle = document.getElementById('btn-overhang-toggle');
+    const range = document.getElementById('overhang-angle');
+    const readout = document.getElementById('overhang-readout');
+    const angleLabel = document.getElementById('overhang-angle-value');
+    if (toggle) {
+        toggle.setAttribute('aria-pressed', String(overhangState.active));
+        const label = toggle.querySelector('span');
+        if (label) label.textContent = overhangState.active ? (ko ? '서포트 표시 끄기' : 'Hide overhangs') : (ko ? '서포트 필요한 면 보기' : 'Show overhangs');
+    }
+    document.querySelectorAll('.overhang-up-btn').forEach(btn => {
+        const on = btn.getAttribute('data-up') === overhangState.up;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.disabled = !overhangState.active;
+    });
+    if (range) {
+        range.value = String(overhangState.angle);
+        range.disabled = !overhangState.active;
+    }
+    if (angleLabel) angleLabel.textContent = `${overhangState.angle}°`;
+    const upTitle = document.getElementById('overhang-up-label');
+    const angleTitle = document.getElementById('overhang-angle-label');
+    if (upTitle) upTitle.textContent = ko ? '위로 세울 축' : 'Up on the printer';
+    if (angleTitle) angleTitle.textContent = ko ? '서포트 기준 각도' : 'Support angle';
+    if (!readout) return;
+    const r = overhangResult;
+    if (!overhangState.active || !r) {
+        readout.textContent = ko
+            ? '출력할 때 위로 세울 축을 고르면, 세로 벽에서 기준 각도보다 더 누운 아랫면(서포트가 필요한 곳)을 보라색으로 칠합니다. 바닥에 닿는 면은 빼고 셉니다.'
+            : 'Pick the axis that points up on the printer; downward faces leaning further from vertical than the angle (where support is needed) turn purple. Faces on the bed are not counted.';
+    } else {
+        const share = r.total > 0 ? (r.area / r.total) * 100 : 0;
+        const upName = r.up.toUpperCase();
+        readout.textContent = r.count
+            ? (ko
+                ? `+${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면: ${formatPrintArea(r.area)} (겉넓이의 ${share.toFixed(1)}%, 삼각형 ${r.count.toLocaleString()}개)`
+                : `With +${upName} up, downward faces past ${r.angle}° from vertical: ${formatPrintArea(r.area)} (${share.toFixed(1)}% of the surface, ${r.count.toLocaleString()} triangles)`)
+            : (ko ? `+${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면은 없습니다.` : `With +${upName} up, no downward face leans past ${r.angle}° from vertical.`);
+    }
+    if (range) range.setAttribute('aria-valuetext', `${overhangState.angle}°`);
+}
+
+function initOverhangControls() {
+    const toggle = document.getElementById('btn-overhang-toggle');
+    const range = document.getElementById('overhang-angle');
+    if (toggle) toggle.addEventListener('click', () => setOverhangActive(!overhangState.active));
+    document.querySelectorAll('.overhang-up-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            overhangState.up = btn.getAttribute('data-up');
+            refreshOverhangs();
+        });
+    });
+    if (range) range.addEventListener('input', () => {
+        overhangState.angle = Math.round(Number(range.value)) || 45;
+        updateOverhangUi();
+        scheduleOverhangRefresh();
+    });
+    updateOverhangUi();
 }

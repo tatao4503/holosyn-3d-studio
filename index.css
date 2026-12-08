@@ -8656,3 +8656,32 @@ body.linked-model-missing .viewer-controlbar {
 .print-check-row.is-bad strong { color: #ff453a; }
 .print-check-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .print-check-actions [hidden] { display: none; }
+
+/* Overhangs — inside the print check panel */
+.overhang-block {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: grid;
+    gap: 6px;
+}
+.overhang-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.overhang-label { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.06em; color: var(--text-muted); }
+.overhang-ups { display: flex; gap: 6px; }
+.overhang-up-btn {
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+}
+.overhang-up-btn.active { border-color: #bf5af2; color: #f0dcff; background: rgba(191, 90, 242, 0.22); }
+.overhang-up-btn:disabled { opacity: 0.45; cursor: default; }
+.overhang-up-btn:focus-visible { outline: 2px solid #bf5af2; outline-offset: 2px; }
+.overhang-angle-value { font-family: var(--font-mono); font-size: 10px; color: #d9a8ff; }
+.overhang-angle { width: 100%; accent-color: #bf5af2; }
+.overhang-angle:disabled { opacity: 0.4; }
+.overhang-readout { margin: 0; font-family: var(--font-ui); font-size: 10px; line-height: 1.5; color: var(--text-muted); }

@@ -4395,6 +4395,13 @@ function deriveMeasurementScaleFromImport(meta = {}) {
 
 function updateImportQualityFromModel(modelGroup, meta = {}) {
     if (meta.type === '3d') deriveMeasurementScaleFromImport(meta);
+    // Which format the model came from decides which way is "up" for a
+    // printer (glTF states +Y; STL and OBJ are Z-up by slicer habit).
+    if (meta.type === '3d' && modelGroup && meta.extension) {
+        const ext = String(meta.extension).toLowerCase();
+        const prior = modelGroup.userData.sourceExtension;
+        modelGroup.userData.sourceExtension = meta.merge && prior && prior !== ext ? 'mixed' : ext;
+    }
     const stats = getModelQualityStats(modelGroup);
     const isImage = meta.type === 'image';
     const customPartCount = meta.customPartCount ?? (state.activePreset === 'custom' ? getPartScanList('custom').length : 0);
@@ -7856,9 +7863,11 @@ function renderLoop(timestamp, frame) {
             // While projecting an image, raise the bloom threshold and soften strength
             // so complex images keep their detail (only true highlights bloom).
             if (bloomPass) {
-                if (typeof sectionState !== 'undefined' && sectionState.active) {
-                    // Cutting is for reading wall thickness; a full glow
-                    // washes the thin red cut faces into the white model.
+                if ((typeof sectionState !== 'undefined' && sectionState.active)
+                    || (typeof overhangState !== 'undefined' && overhangState.active)) {
+                    // Cutting and overhang marking are for reading the shape;
+                    // a full glow washes the red cut faces and the purple
+                    // support faces into the white model.
                     bloomPass.threshold = 0.72;
                     bloomPass.strength = 0.28;
                     bloomPass.radius = 0.3;
