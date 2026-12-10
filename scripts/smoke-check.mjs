@@ -114,6 +114,7 @@ const requiredAssetFiles = [
 ];
 
 const htmlSelectors = [
+  'btn-overhang-save-stl',
   'btn-overhang-toggle',
   'overhang-angle',
   'print-check-panel',
@@ -396,6 +397,9 @@ const appNeedles = [
   'function syncPrintCheck',
   'function computeOverhangs',
   'function compareOverhangDirections',
+  'function buildOrientedStl',
+  "'+y': (x, y, z) => [x, -z, y],",
+  'modelGroup.userData.sourceName = name;',
   "|| (typeof overhangState !== 'undefined' && overhangState.active)) {",
   'function syncOverhangOverlay',
   'modelGroup.userData.sourceExtension = meta.merge && prior && prior !== ext ? \'mixed\' : ext;',
@@ -928,10 +932,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261210-orient1'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261210-orient1'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261210-orient1'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261210-orient1'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261210-stl1'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261210-stl1'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261210-stl1'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261210-stl1'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');

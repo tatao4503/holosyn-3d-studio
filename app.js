@@ -4401,6 +4401,9 @@ function updateImportQualityFromModel(modelGroup, meta = {}) {
         const ext = String(meta.extension).toLowerCase();
         const prior = modelGroup.userData.sourceExtension;
         modelGroup.userData.sourceExtension = meta.merge && prior && prior !== ext ? 'mixed' : ext;
+        // The file's own name, for anything saved from it later.
+        const name = String(meta.source || '').split(' · ')[0].trim();
+        if (name && !(meta.merge && modelGroup.userData.sourceName)) modelGroup.userData.sourceName = name;
     }
     const stats = getModelQualityStats(modelGroup);
     const isImage = meta.type === 'image';

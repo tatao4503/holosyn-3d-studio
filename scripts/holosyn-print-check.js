@@ -525,6 +525,85 @@ function compareOverhangDirections(root, angleDeg) {
     });
 }
 
+// Standing the model the chosen way for a slicer: the up direction becomes
+// +Z, the lowest point sits at z = 0 and the footprint is centred. Every map
+// below is a proper rotation (determinant +1), so faces keep their winding.
+const STL_UP_TO_Z = {
+    '+z': (x, y, z) => [x, y, z],
+    '-z': (x, y, z) => [x, -y, -z],
+    '+y': (x, y, z) => [x, -z, y],
+    '-y': (x, y, z) => [x, z, -y],
+    '+x': (x, y, z) => [-z, y, x],
+    '-x': (x, y, z) => [z, y, -x]
+};
+
+// STL has no unit; slicers read millimetres. A glTF (metres) or a size the
+// maker typed is converted; a model whose unit is unknown keeps its numbers.
+function orientedStlScale() {
+    const { mmPerUnit, basis } = state.measurementScale || {};
+    return mmPerUnit && basis !== 'none' ? { factor: mmPerUnit, mm: true } : { factor: 1, mm: false };
+}
+
+function buildOrientedStl(root, up) {
+    const tris = collectOverhangTriangles(root);
+    const turn = STL_UP_TO_Z[up] || STL_UP_TO_Z['+z'];
+    const { factor, mm } = orientedStlScale();
+    const out = new Float32Array(tris.length);
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let o = 0; o < tris.length; o += 3) {
+        const p = turn(tris[o] * factor, tris[o + 1] * factor, tris[o + 2] * factor);
+        for (let a = 0; a < 3; a++) {
+            out[o + a] = p[a];
+            if (p[a] < min[a]) min[a] = p[a];
+            if (p[a] > max[a]) max[a] = p[a];
+        }
+    }
+    const shift = [-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -min[2]];
+    const count = out.length / 9;
+    const buffer = new ArrayBuffer(84 + count * 50);
+    const view = new DataView(buffer);
+    const header = 'HOLOSYN oriented export, Z up';
+    for (let i = 0; i < header.length; i++) view.setUint8(i, header.charCodeAt(i));
+    view.setUint32(80, count, true);
+    for (let t = 0; t < count; t++) {
+        const o = t * 9, at = 84 + t * 50;
+        const v = [0, 1, 2].map(k => [out[o + k * 3] + shift[0], out[o + k * 3 + 1] + shift[1], out[o + k * 3 + 2] + shift[2]]);
+        const ab = [v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]];
+        const ac = [v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]];
+        let nx = ab[1] * ac[2] - ab[2] * ac[1], ny = ab[2] * ac[0] - ab[0] * ac[2], nz = ab[0] * ac[1] - ab[1] * ac[0];
+        const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        view.setFloat32(at, nx, true); view.setFloat32(at + 4, ny, true); view.setFloat32(at + 8, nz, true);
+        for (let k = 0; k < 3; k++) {
+            view.setFloat32(at + 12 + k * 12, v[k][0], true);
+            view.setFloat32(at + 16 + k * 12, v[k][1], true);
+            view.setFloat32(at + 20 + k * 12, v[k][2], true);
+        }
+        view.setUint16(at + 48, 0, true);
+    }
+    return { buffer, count, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], mm };
+}
+
+let orientedStlNote = '';
+
+function saveOrientedStl() {
+    const root = getPrintCheckRoot();
+    if (!root || !overhangState.active) return;
+    const up = overhangState.up || defaultOverhangUp(root);
+    const ko = state.language === 'ko';
+    const built = buildOrientedStl(root, up);
+    const base = String(root.userData.sourceName || root.name || 'model').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'model';
+    const label = up.toUpperCase();
+    triggerBlobDownload(new Blob([built.buffer], { type: 'model/stl' }), ko ? `${base} (${label} 위).stl` : `${base} (${label} up).stl`);
+    const dims = built.size.map(v => v.toFixed(1)).join(' × ');
+    orientedStlNote = built.mm
+        ? (ko ? `저장: ${label}를 위로 세운 STL, 삼각형 ${built.count.toLocaleString()}개, ${dims} mm (가로×세로×높이), 바닥 z=0.`
+              : `Saved: STL with ${label} up, ${built.count.toLocaleString()} triangles, ${dims} mm (W×D×H), bed at z=0.`)
+        : (ko ? `저장: ${label}를 위로 세운 STL, 삼각형 ${built.count.toLocaleString()}개, ${dims} (가로×세로×높이). 원래 파일에 단위가 없어 숫자를 그대로 두었습니다 — 슬라이서는 mm로 읽습니다.`
+              : `Saved: STL with ${label} up, ${built.count.toLocaleString()} triangles, ${dims} (W×D×H). The source has no unit, so the numbers are kept as they are; slicers read them as mm.`);
+    updateOverhangUi();
+}
+
 function clearOverhangOverlay() {
     if (!overhangOverlay) return;
     if (overhangOverlay.parent) overhangOverlay.parent.remove(overhangOverlay);
@@ -560,6 +639,7 @@ function refreshOverhangs() {
     const root = getPrintCheckRoot();
     if (!overhangState.active || !root) return;
     if (!overhangState.up) overhangState.up = defaultOverhangUp(root);
+    if (overhangResult && (overhangResult.root !== root || overhangResult.up !== overhangState.up)) orientedStlNote = '';
     overhangResult = computeOverhangs(root, overhangState.up, overhangState.angle);
     overhangDirections = compareOverhangDirections(root, overhangState.angle);
     buildOverhangOverlay();
@@ -582,6 +662,7 @@ function setOverhangActive(on) {
     } else {
         overhangResult = null;
         overhangDirections = null;
+        orientedStlNote = '';
         overhangTriCache = null;
         clearOverhangOverlay();
     }
@@ -677,12 +758,26 @@ function updateOverhangUi() {
             : (ko ? `${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면은 없습니다.` : `With ${upName} up, no downward face leans past ${r.angle}° from vertical.`);
     }
     if (range) range.setAttribute('aria-valuetext', `${overhangState.angle}°`);
+    const save = document.getElementById('btn-overhang-save-stl');
+    const note = document.getElementById('overhang-save-note');
+    if (save) {
+        save.hidden = !overhangState.active || !r;
+        const label = save.querySelector('span');
+        const upName = r ? r.up.toUpperCase() : '';
+        if (label) label.textContent = ko ? `${upName} 위로 세워 STL 저장` : `Save STL with ${upName} up`;
+    }
+    if (note) {
+        note.hidden = !overhangState.active || !orientedStlNote;
+        note.textContent = orientedStlNote;
+    }
 }
 
 function initOverhangControls() {
     const toggle = document.getElementById('btn-overhang-toggle');
     const range = document.getElementById('overhang-angle');
     if (toggle) toggle.addEventListener('click', () => setOverhangActive(!overhangState.active));
+    const save = document.getElementById('btn-overhang-save-stl');
+    if (save) save.addEventListener('click', saveOrientedStl);
     document.querySelectorAll('.overhang-up-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             overhangState.up = btn.getAttribute('data-up');

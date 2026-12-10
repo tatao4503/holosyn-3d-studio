@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="vendor/fonts/fonts.css">
     <script src="vendor/lucide/lucide.min.js"></script>
     <!-- Stylesheet -->
-    <link rel="stylesheet" href="index.css?v=20261210-orient1">
+    <link rel="stylesheet" href="index.css?v=20261210-stl1">
 </head>
 <body class="theme-blue">
     <!-- Ambient Vignette Background -->
@@ -1252,6 +1252,11 @@
                         </div>
                         <input id="overhang-angle" class="overhang-angle" type="range" min="20" max="80" step="1" value="45" disabled>
                         <p id="overhang-readout" class="overhang-readout" aria-live="polite"></p>
+                        <button class="hud-btn outline-btn export-btn" id="btn-overhang-save-stl" type="button" hidden>
+                            <i data-lucide="download"></i>
+                            <span>STL 저장</span>
+                        </button>
+                        <p id="overhang-save-note" class="overhang-readout" aria-live="polite" hidden></p>
                         <button class="hud-btn outline-btn export-btn" id="btn-overhang-toggle" type="button" aria-pressed="false">
                             <i data-lucide="triangle"></i>
                             <span>서포트 필요한 면 보기</span>
@@ -2032,26 +2037,26 @@
     <!-- app.js declares the shared state and the engine; the modules below are
          classic scripts in the same global scope, so order only matters in that
          app.js must come first. -->
-    <script src="app.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-audio.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-voice.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-pyramid.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-stl-parser.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-sample-models.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-version-compare.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-section.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-print-check.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-portable-project.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-archive.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-share-links.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-presenter-records.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-media-exports.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-handoff-docs.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-beta-ops.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-stage-tools.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-stage-only.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-timeline.js?v=20261210-orient1"></script>
-    <script src="scripts/holosyn-pro-managers.js?v=20261210-orient1"></script>
+    <script src="app.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-audio.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-voice.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-pyramid.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-stl-parser.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-sample-models.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-version-compare.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-section.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-print-check.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-portable-project.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-archive.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-share-links.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-presenter-records.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-media-exports.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-handoff-docs.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-beta-ops.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-stage-tools.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-stage-only.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-timeline.js?v=20261210-stl1"></script>
+    <script src="scripts/holosyn-pro-managers.js?v=20261210-stl1"></script>
     <script>
         if (window.lucide) lucide.createIcons();
     </script>
