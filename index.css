@@ -8720,3 +8720,4 @@ body.linked-model-missing .viewer-controlbar {
     font-size: 10px;
 }
 .print-bed-inputs input:focus-visible { outline: 2px solid #bf5af2; outline-offset: 1px; }
+.thin-wall-inputs { grid-template-columns: 1fr; }

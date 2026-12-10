@@ -59,6 +59,7 @@ const requiredFiles = [
   'scripts/holosyn-version-compare.js',
   'scripts/holosyn-section.js',
   'scripts/holosyn-print-check.js',
+  'scripts/holosyn-wall-thickness.js',
   'scripts/holosyn-portable-project.js',
   'scripts/holosyn-archive.js',
   'scripts/holosyn-share-links.js',
@@ -114,6 +115,8 @@ const requiredAssetFiles = [
 ];
 
 const htmlSelectors = [
+  'btn-thin-wall-toggle',
+  'thin-wall-min',
   'print-bed-w',
   'print-bed-d',
   'print-bed-h',
@@ -402,10 +405,15 @@ const appNeedles = [
   'function compareOverhangDirections',
   'function buildOrientedStl',
   'function checkBedFit',
+  'function thinWallCast',
+  'color: new THREE.Color(0xff9f0a).convertSRGBToLinear(),',
+  'color: new THREE.Color(0xbf5af2).convertSRGBToLinear(),',
+  'return best < Infinity && bestFacing < 0 ? best : Infinity;',
+  "|| (typeof thinWallState !== 'undefined' && thinWallState.active)) {",
   "const PRINT_BED_KEY = 'holosyn_print_bed';",
   "'+y': (x, y, z) => [x, -z, y],",
   'modelGroup.userData.sourceName = name;',
-  "|| (typeof overhangState !== 'undefined' && overhangState.active)) {",
+  "|| (typeof overhangState !== 'undefined' && overhangState.active)",
   'function syncOverhangOverlay',
   'modelGroup.userData.sourceExtension = meta.merge && prior && prior !== ext ? \'mixed\' : ext;',
   'const mirrored = m.determinant() < 0;',
@@ -887,7 +895,7 @@ async function main() {
     await access(file);
   }
 
-  const [html, css, appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, versionJs, sectionJs, printCheckJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs, timelineJs, managerJs] = await Promise.all([
+  const [html, css, appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, versionJs, sectionJs, printCheckJs, wallJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs, timelineJs, managerJs] = await Promise.all([
     readFile('index.html', 'utf8'),
     readFile('index.css', 'utf8'),
     readFile('app.js', 'utf8'),
@@ -899,6 +907,7 @@ async function main() {
     readFile('scripts/holosyn-version-compare.js', 'utf8'),
     readFile('scripts/holosyn-section.js', 'utf8'),
     readFile('scripts/holosyn-print-check.js', 'utf8'),
+    readFile('scripts/holosyn-wall-thickness.js', 'utf8'),
     readFile('scripts/holosyn-portable-project.js', 'utf8'),
     readFile('scripts/holosyn-archive.js', 'utf8'),
     readFile('scripts/holosyn-share-links.js', 'utf8'),
@@ -914,7 +923,7 @@ async function main() {
 
   // app.js was split into classic scripts that share one global scope, so the
   // checkpoints below are about the app as a whole, not about one file.
-  const appJs = [appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, versionJs, sectionJs, printCheckJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs].join('\n');
+  const appJs = [appCore, audioJs, voiceJs, pyramidJs, stlJs, sampleModelsJs, versionJs, sectionJs, printCheckJs, wallJs, portableJs, archiveJs, shareLinksJs, recordsJs, mediaJs, handoffJs, betaOpsJs, stageToolsJs, stageOnlyJs].join('\n');
 
   await assertLocalAssetsExist(html);
 
@@ -938,10 +947,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261210-bed2'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261210-bed2'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261210-bed2'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261210-bed2'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261210-wall3'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261210-wall3'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261210-wall3'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261210-wall3'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');
@@ -983,7 +992,7 @@ async function main() {
 
   // Every browser script the page loads must actually be referenced by it — a
   // module that exists but is never included is worse than one that is missing.
-  for (const module of ['holosyn-audio', 'holosyn-voice', 'holosyn-pyramid', 'holosyn-stl-parser', 'holosyn-sample-models', 'holosyn-version-compare', 'holosyn-section', 'holosyn-print-check', 'holosyn-portable-project', 'holosyn-archive', 'holosyn-share-links', 'holosyn-presenter-records', 'holosyn-media-exports', 'holosyn-handoff-docs', 'holosyn-beta-ops', 'holosyn-stage-tools', 'holosyn-stage-only', 'holosyn-timeline', 'holosyn-pro-managers']) {
+  for (const module of ['holosyn-audio', 'holosyn-voice', 'holosyn-pyramid', 'holosyn-stl-parser', 'holosyn-sample-models', 'holosyn-version-compare', 'holosyn-section', 'holosyn-print-check', 'holosyn-wall-thickness', 'holosyn-portable-project', 'holosyn-archive', 'holosyn-share-links', 'holosyn-presenter-records', 'holosyn-media-exports', 'holosyn-handoff-docs', 'holosyn-beta-ops', 'holosyn-stage-tools', 'holosyn-stage-only', 'holosyn-timeline', 'holosyn-pro-managers']) {
     assert(html.includes(`scripts/${module}.js?v=`), `index.html does not load scripts/${module}.js`);
   }
 
@@ -1004,6 +1013,7 @@ async function main() {
     ['scripts/holosyn-version-compare.js', versionJs],
     ['scripts/holosyn-section.js', sectionJs],
     ['scripts/holosyn-print-check.js', printCheckJs],
+    ['scripts/holosyn-wall-thickness.js', wallJs],
     ['scripts/holosyn-portable-project.js', portableJs],
     ['scripts/holosyn-archive.js', archiveJs],
     ['scripts/holosyn-share-links.js', shareLinksJs],

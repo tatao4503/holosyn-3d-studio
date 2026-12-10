@@ -238,6 +238,7 @@ function buildPrintCheckLines() {
 // and drop a result that belongs to a model no longer on the bench.
 function syncPrintCheck() {
     syncOverhangOverlay();
+    if (typeof syncThinWallOverlay === 'function') syncThinWallOverlay();
     if (!printCheckResult) return;
     const root = getPrintCheckRoot();
     if (root !== printCheckResult.root) {
@@ -271,6 +272,7 @@ function formatPrintVolume(units3) {
 
 function updatePrintCheckUi() {
     updateOverhangUi();
+    if (typeof updateThinWallUi === 'function') updateThinWallUi();
     const ko = state.language === 'ko';
     const status = document.getElementById('print-check-status');
     const body = document.getElementById('print-check-body');
@@ -365,6 +367,7 @@ function initPrintCheckControls() {
     const toggle = document.getElementById('btn-print-check-edges');
     if (run) run.addEventListener('click', () => { runPrintCheck(); });
     initOverhangControls();
+    if (typeof initThinWallControls === 'function') initThinWallControls();
     if (toggle) toggle.addEventListener('click', () => {
         printCheckShowEdges = !printCheckShowEdges;
         syncPrintCheck();
@@ -657,7 +660,9 @@ function buildOverhangOverlay() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(overhangResult.positions, 3));
     overhangOverlay = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color: 0xbf5af2,
+        // Linear, because the renderer writes sRGB: as a raw hex this purple
+        // came out pink.
+        color: new THREE.Color(0xbf5af2).convertSRGBToLinear(),
         transparent: true,
         opacity: 0.85,
         side: THREE.DoubleSide,

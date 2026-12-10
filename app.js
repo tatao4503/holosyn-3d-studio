@@ -7867,7 +7867,8 @@ function renderLoop(timestamp, frame) {
             // so complex images keep their detail (only true highlights bloom).
             if (bloomPass) {
                 if ((typeof sectionState !== 'undefined' && sectionState.active)
-                    || (typeof overhangState !== 'undefined' && overhangState.active)) {
+                    || (typeof overhangState !== 'undefined' && overhangState.active)
+                    || (typeof thinWallState !== 'undefined' && thinWallState.active)) {
                     // Cutting and overhang marking are for reading the shape;
                     // a full glow washes the red cut faces and the purple
                     // support faces into the white model.
