@@ -521,7 +521,11 @@ function compareOverhangDirections(root, angleDeg) {
     return OVERHANG_DIRECTIONS.map(up => {
         const { axis, sign } = parseOverhangUp(up);
         const area = sign > 0 ? plus[axis] : minus[axis];
-        return { up, area, share: total > 0 ? area / total : 0, height: max[axis] - min[axis] };
+        const others = [0, 1, 2].filter(a => a !== axis);
+        return {
+            up, area, share: total > 0 ? area / total : 0, height: max[axis] - min[axis],
+            footprint: others.map(a => max[a] - min[a])
+        };
     });
 }
 
@@ -582,6 +586,41 @@ function buildOrientedStl(root, up) {
         view.setUint16(at + 48, 0, true);
     }
     return { buffer, count, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], mm };
+}
+
+// The printer's build volume, typed once by the maker and kept in this
+// browser. No model list: a wrong preset would be a confident guess.
+const PRINT_BED_KEY = 'holosyn_print_bed';
+let printBed = (() => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(PRINT_BED_KEY) || 'null');
+        if (saved && [saved.w, saved.d, saved.h].every(v => Number.isFinite(v) && v > 0)) return saved;
+    } catch (e) { /* storage unavailable: start empty */ }
+    return null;
+})();
+
+function setPrintBed(bed) {
+    printBed = bed;
+    try {
+        if (bed) localStorage.setItem(PRINT_BED_KEY, JSON.stringify(bed));
+        else localStorage.removeItem(PRINT_BED_KEY);
+    } catch (e) { /* not remembered, still used this session */ }
+}
+
+// Does a model stood this way fit? The footprint may be turned a quarter on
+// the bed; a diagonal placement is not tried. Sizes are in mm as the saved
+// STL would be read by a slicer.
+function checkBedFit(dir, bed) {
+    const { factor } = orientedStlScale();
+    const h = dir.height * factor;
+    const [a, b] = dir.footprint.map(v => v * factor);
+    const overH = Math.max(0, h - bed.h);
+    const straight = Math.max(a - bed.w, b - bed.d, 0);
+    const turned = Math.max(b - bed.w, a - bed.d, 0);
+    const overFoot = Math.min(straight, turned);
+    // Measurements carry float noise; a hundredth of a millimetre is a fit.
+    const eps = 0.01;
+    return { fits: overH <= eps && overFoot <= eps, overH: overH > eps ? overH : 0, overFoot: overFoot > eps ? overFoot : 0 };
 }
 
 let orientedStlNote = '';
@@ -732,6 +771,18 @@ function updateOverhangUi() {
             badge.hidden = !best;
             badge.textContent = ko ? '가장 적음' : 'fewest';
         }
+        const fitCell = btn.querySelector('.overhang-dir-fit');
+        if (fitCell) {
+            const fit = d && printBed ? checkBedFit(d, printBed) : null;
+            fitCell.hidden = !fit;
+            btn.classList.toggle('overflows', !!fit && !fit.fits);
+            if (fit) {
+                const parts = [];
+                if (fit.overH) parts.push(ko ? `높이 +${fit.overH.toFixed(1)}` : `height +${fit.overH.toFixed(1)}`);
+                if (fit.overFoot) parts.push(ko ? `바닥 +${fit.overFoot.toFixed(1)}` : `bed +${fit.overFoot.toFixed(1)}`);
+                fitCell.textContent = fit.fits ? (ko ? '들어감' : 'fits') : `${ko ? '넘침' : 'over'} ${parts.join(' · ')} mm`;
+            }
+        }
     });
     if (range) {
         range.value = String(overhangState.angle);
@@ -758,6 +809,16 @@ function updateOverhangUi() {
             : (ko ? `${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면은 없습니다.` : `With ${upName} up, no downward face leans past ${r.angle}° from vertical.`);
     }
     if (range) range.setAttribute('aria-valuetext', `${overhangState.angle}°`);
+    const bedTitle = document.getElementById('print-bed-label');
+    if (bedTitle) bedTitle.textContent = ko ? '프린터 출력 공간 (mm) — 가로 × 세로 × 높이' : 'Printer build volume (mm) — W × D × H';
+    const bedNote = document.getElementById('print-bed-note');
+    if (bedNote) {
+        const { mm } = orientedStlScale();
+        bedNote.hidden = !printBed || mm || !overhangState.active;
+        bedNote.textContent = ko
+            ? '이 파일은 단위를 몰라, 숫자를 mm로 보고 견줍니다 — 저장한 STL을 슬라이서가 읽는 방식과 같습니다.'
+            : 'This file has no unit, so its numbers are compared as mm — the same way a slicer reads the saved STL.';
+    }
     const save = document.getElementById('btn-overhang-save-stl');
     const note = document.getElementById('overhang-save-note');
     if (save) {
@@ -778,6 +839,20 @@ function initOverhangControls() {
     if (toggle) toggle.addEventListener('click', () => setOverhangActive(!overhangState.active));
     const save = document.getElementById('btn-overhang-save-stl');
     if (save) save.addEventListener('click', saveOrientedStl);
+    const readBed = () => {
+        const v = ['w', 'd', 'h'].map(k => Number(document.getElementById(`print-bed-${k}`)?.value));
+        // All three or nothing: a half-typed size would judge against zero.
+        setPrintBed(v.every(x => Number.isFinite(x) && x > 0) ? { w: v[0], d: v[1], h: v[2] } : null);
+        updateOverhangUi();
+    };
+    ['w', 'd', 'h'].forEach(k => {
+        const input = document.getElementById(`print-bed-${k}`);
+        if (!input) return;
+        // Filled once from what was remembered; after that the boxes belong
+        // to the maker, half-typed or not.
+        if (printBed) input.value = String(printBed[k]);
+        input.addEventListener('input', readBed);
+    });
     document.querySelectorAll('.overhang-up-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             overhangState.up = btn.getAttribute('data-up');

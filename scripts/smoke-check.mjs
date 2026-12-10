@@ -114,6 +114,9 @@ const requiredAssetFiles = [
 ];
 
 const htmlSelectors = [
+  'print-bed-w',
+  'print-bed-d',
+  'print-bed-h',
   'btn-overhang-save-stl',
   'btn-overhang-toggle',
   'overhang-angle',
@@ -398,6 +401,8 @@ const appNeedles = [
   'function computeOverhangs',
   'function compareOverhangDirections',
   'function buildOrientedStl',
+  'function checkBedFit',
+  "const PRINT_BED_KEY = 'holosyn_print_bed';",
   "'+y': (x, y, z) => [x, -z, y],",
   'modelGroup.userData.sourceName = name;',
   "|| (typeof overhangState !== 'undefined' && overhangState.active)) {",
@@ -710,6 +715,7 @@ const managerNeedles = [
 ];
 
 const cssNeedles = [
+  '.print-bed-inputs {',
   '.overhang-dir-best {',
   '.overhang-up-btn.active {',
   '.print-check-row.is-bad strong {',
@@ -932,10 +938,10 @@ async function main() {
   }
   assert(html.includes('data-action="timeline"'), 'Missing mobile timeline action');
   assert(html.includes('라이브 포인터 / 화면에 표시 (Shift+P)'), 'Live pointer shortcut label is stale');
-  assert(html.includes('index.css?v=20261210-stl1'), 'CSS cache version is stale');
-  assert(html.includes('app.js?v=20261210-stl1'), 'Core JS cache version is stale');
-  assert(html.includes('scripts/holosyn-timeline.js?v=20261210-stl1'), 'Timeline script tag is missing or stale');
-  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261210-stl1'), 'Pro managers script tag is missing or stale');
+  assert(html.includes('index.css?v=20261210-bed2'), 'CSS cache version is stale');
+  assert(html.includes('app.js?v=20261210-bed2'), 'Core JS cache version is stale');
+  assert(html.includes('scripts/holosyn-timeline.js?v=20261210-bed2'), 'Timeline script tag is missing or stale');
+  assert(html.includes('scripts/holosyn-pro-managers.js?v=20261210-bed2'), 'Pro managers script tag is missing or stale');
   assert(html.includes('vendor/three/three.min.js'), 'Bundled Three.js runtime is missing');
   assert(html.includes('vendor/lucide/lucide.min.js'), 'Bundled Lucide runtime is missing');
   assert(html.includes('vendor/qrcode/qrcode.js'), 'Bundled QR runtime is missing');
