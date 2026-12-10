@@ -8667,10 +8667,16 @@ body.linked-model-missing .viewer-controlbar {
 }
 .overhang-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .overhang-label { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.06em; color: var(--text-muted); }
-.overhang-ups { display: flex; gap: 6px; }
+.overhang-ups { display: grid; gap: 4px; }
 .overhang-up-btn {
-    padding: 4px 12px;
-    border-radius: 999px;
+    display: grid;
+    grid-template-columns: 2.4em 1fr auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+    text-align: left;
+    padding: 5px 10px;
+    border-radius: 10px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(255, 255, 255, 0.04);
     color: var(--text-muted);
@@ -8685,3 +8691,16 @@ body.linked-model-missing .viewer-controlbar {
 .overhang-angle { width: 100%; accent-color: #bf5af2; }
 .overhang-angle:disabled { opacity: 0.4; }
 .overhang-readout { margin: 0; font-family: var(--font-ui); font-size: 10px; line-height: 1.5; color: var(--text-muted); }
+.overhang-dir-name { font-weight: 600; color: var(--text-primary, #fff); }
+.overhang-dir-area { font-variant-numeric: tabular-nums; }
+.overhang-dir-height { font-variant-numeric: tabular-nums; justify-self: end; }
+.overhang-dir-best {
+    grid-column: 2 / -1;
+    justify-self: start;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(48, 209, 88, 0.16);
+    color: #7ee2a0;
+    font-size: 9px;
+}
+.overhang-up-btn.fewest:not(.active) { border-color: rgba(48, 209, 88, 0.4); }

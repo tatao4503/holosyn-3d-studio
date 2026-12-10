@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="vendor/fonts/fonts.css">
     <script src="vendor/lucide/lucide.min.js"></script>
     <!-- Stylesheet -->
-    <link rel="stylesheet" href="index.css?v=20261208-overhang4">
+    <link rel="stylesheet" href="index.css?v=20261210-orient1">
 </head>
 <body class="theme-blue">
     <!-- Ambient Vignette Background -->
@@ -1237,12 +1237,14 @@
                         </button>
                     </div>
                     <div class="overhang-block">
-                        <div class="overhang-row">
-                            <span class="overhang-label" id="overhang-up-label">위로 세울 축</span>
-                            <div class="overhang-ups" role="group" aria-label="출력할 때 위로 세울 축">
-                                <button class="overhang-up-btn" type="button" data-up="y" aria-pressed="false" disabled>+Y</button>
-                                <button class="overhang-up-btn" type="button" data-up="z" aria-pressed="false" disabled>+Z</button>
-                            </div>
+                        <span class="overhang-label" id="overhang-up-label">위로 세울 방향 — 누르면 그 방향으로 칠함</span>
+                        <div class="overhang-ups" role="group" aria-label="출력할 때 위로 세울 방향">
+                            <button class="overhang-up-btn" type="button" data-up="+x" aria-pressed="false" disabled><span class="overhang-dir-name">+X</span><span class="overhang-dir-area">—</span><span class="overhang-dir-height"></span><span class="overhang-dir-best" hidden>가장 적음</span></button>
+                            <button class="overhang-up-btn" type="button" data-up="-x" aria-pressed="false" disabled><span class="overhang-dir-name">-X</span><span class="overhang-dir-area">—</span><span class="overhang-dir-height"></span><span class="overhang-dir-best" hidden>가장 적음</span></button>
+                            <button class="overhang-up-btn" type="button" data-up="+y" aria-pressed="false" disabled><span class="overhang-dir-name">+Y</span><span class="overhang-dir-area">—</span><span class="overhang-dir-height"></span><span class="overhang-dir-best" hidden>가장 적음</span></button>
+                            <button class="overhang-up-btn" type="button" data-up="-y" aria-pressed="false" disabled><span class="overhang-dir-name">-Y</span><span class="overhang-dir-area">—</span><span class="overhang-dir-height"></span><span class="overhang-dir-best" hidden>가장 적음</span></button>
+                            <button class="overhang-up-btn" type="button" data-up="+z" aria-pressed="false" disabled><span class="overhang-dir-name">+Z</span><span class="overhang-dir-area">—</span><span class="overhang-dir-height"></span><span class="overhang-dir-best" hidden>가장 적음</span></button>
+                            <button class="overhang-up-btn" type="button" data-up="-z" aria-pressed="false" disabled><span class="overhang-dir-name">-Z</span><span class="overhang-dir-area">—</span><span class="overhang-dir-height"></span><span class="overhang-dir-best" hidden>가장 적음</span></button>
                         </div>
                         <div class="overhang-row">
                             <label class="overhang-label" id="overhang-angle-label" for="overhang-angle">서포트 기준 각도</label>
@@ -2030,26 +2032,26 @@
     <!-- app.js declares the shared state and the engine; the modules below are
          classic scripts in the same global scope, so order only matters in that
          app.js must come first. -->
-    <script src="app.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-audio.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-voice.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-pyramid.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-stl-parser.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-sample-models.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-version-compare.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-section.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-print-check.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-portable-project.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-archive.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-share-links.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-presenter-records.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-media-exports.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-handoff-docs.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-beta-ops.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-stage-tools.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-stage-only.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-timeline.js?v=20261208-overhang4"></script>
-    <script src="scripts/holosyn-pro-managers.js?v=20261208-overhang4"></script>
+    <script src="app.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-audio.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-voice.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-pyramid.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-stl-parser.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-sample-models.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-version-compare.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-section.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-print-check.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-portable-project.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-archive.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-share-links.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-presenter-records.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-media-exports.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-handoff-docs.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-beta-ops.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-stage-tools.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-stage-only.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-timeline.js?v=20261210-orient1"></script>
+    <script src="scripts/holosyn-pro-managers.js?v=20261210-orient1"></script>
     <script>
         if (window.lucide) lucide.createIcons();
     </script>

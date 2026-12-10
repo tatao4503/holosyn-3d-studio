@@ -383,13 +383,14 @@ function initPrintCheckControls() {
 // ---------------------------------------------------------------------------
 
 const overhangState = { active: false, up: null, angle: 45 };
-let overhangResult = null;   // { root, up, angle, area, total, count }
+let overhangResult = null;   // { root, up, angle, area, total, count, height }
+let overhangDirections = null; // six { up, area, share, height } for the same angle
 let overhangOverlay = null;  // scene-level mesh, follows the model root
 let overhangPending = false;
 
 function defaultOverhangUp(root) {
     const ext = root && root.userData ? root.userData.sourceExtension : null;
-    return ext === 'stl' || ext === 'obj' ? 'z' : 'y';
+    return ext === 'stl' || ext === 'obj' ? '+z' : '+y';
 }
 
 // Triangles in the model's own frame, gathered once per model: moving the
@@ -432,16 +433,29 @@ function collectOverhangTriangles(root) {
     return tris;
 }
 
-function computeOverhangs(root, upAxis, angleDeg) {
+// Up directions as the maker names them: '+z' means the file's +Z points
+// away from the bed.
+const OVERHANG_DIRECTIONS = ['+x', '-x', '+y', '-y', '+z', '-z'];
+
+function parseOverhangUp(up) {
+    const code = String(up || '+y');
+    return { axis: 'xyz'.indexOf(code.slice(-1)), sign: code[0] === '-' ? -1 : 1 };
+}
+
+// Angle is measured from a vertical wall: a face needs support when it
+// leans further than that towards the floor, i.e. -n·up > sin(angle).
+function overhangLimit(angleDeg) {
+    return Math.sin(THREE.MathUtils.degToRad(angleDeg));
+}
+
+function computeOverhangs(root, up, angleDeg) {
     const tris = collectOverhangTriangles(root);
-    const axis = upAxis === 'z' ? 2 : 1;
-    // Angle is measured from a vertical wall: a face needs support when it
-    // leans further than that towards the floor, i.e. -n·up > sin(angle).
-    const limit = Math.sin(THREE.MathUtils.degToRad(angleDeg));
+    const { axis, sign } = parseOverhangUp(up);
+    const limit = overhangLimit(angleDeg);
 
     let lowest = Infinity, highest = -Infinity;
     for (let k = axis; k < tris.length; k += 3) {
-        const v = tris[k];
+        const v = sign * tris[k];
         if (v < lowest) lowest = v;
         if (v > highest) highest = v;
     }
@@ -457,15 +471,58 @@ function computeOverhangs(root, upAxis, angleDeg) {
         if (twice === 0) continue;
         const faceArea = twice / 2;
         total += faceArea;
-        const down = -(axis === 2 ? nz : ny) / twice;
+        const down = -sign * (axis === 0 ? nx : axis === 1 ? ny : nz) / twice;
         if (down <= limit) continue;
-        const top = Math.max(tris[o + axis], tris[o + 3 + axis], tris[o + 6 + axis]);
+        const top = Math.max(sign * tris[o + axis], sign * tris[o + 3 + axis], sign * tris[o + 6 + axis]);
         if (top - lowest <= bedTolerance) continue; // lying on the bed
         area += faceArea;
         count++;
         for (let k = 0; k < 9; k++) marked.push(tris[o + k]);
     }
-    return { root, up: upAxis, angle: angleDeg, area, total, count, positions: marked };
+    return { root, up, angle: angleDeg, area, total, count, height: highest - lowest, positions: marked };
+}
+
+// All six ways to stand the model, in one pass over the triangles: support
+// area and print height for each, so the maker can pick before slicing.
+function compareOverhangDirections(root, angleDeg) {
+    const tris = collectOverhangTriangles(root);
+    const limit = overhangLimit(angleDeg);
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let o = 0; o < tris.length; o += 3) {
+        for (let a = 0; a < 3; a++) {
+            const v = tris[o + a];
+            if (v < min[a]) min[a] = v;
+            if (v > max[a]) max[a] = v;
+        }
+    }
+    const tol = [0, 1, 2].map(a => Math.max((max[a] - min[a]) * 1e-4, 1e-9));
+    const plus = [0, 0, 0], minus = [0, 0, 0];
+    let total = 0;
+    for (let o = 0; o < tris.length; o += 9) {
+        const abx = tris[o + 3] - tris[o], aby = tris[o + 4] - tris[o + 1], abz = tris[o + 5] - tris[o + 2];
+        const acx = tris[o + 6] - tris[o], acy = tris[o + 7] - tris[o + 1], acz = tris[o + 8] - tris[o + 2];
+        const n = [aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx];
+        const twice = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (twice === 0) continue;
+        const faceArea = twice / 2;
+        total += faceArea;
+        for (let a = 0; a < 3; a++) {
+            const c = n[a] / twice;
+            if (c < -limit) {
+                // Downward with +axis up; on the bed if it sits at the minimum.
+                const top = Math.max(tris[o + a], tris[o + 3 + a], tris[o + 6 + a]);
+                if (top - min[a] > tol[a]) plus[a] += faceArea;
+            } else if (c > limit) {
+                const bottom = Math.min(tris[o + a], tris[o + 3 + a], tris[o + 6 + a]);
+                if (max[a] - bottom > tol[a]) minus[a] += faceArea;
+            }
+        }
+    }
+    return OVERHANG_DIRECTIONS.map(up => {
+        const { axis, sign } = parseOverhangUp(up);
+        const area = sign > 0 ? plus[axis] : minus[axis];
+        return { up, area, share: total > 0 ? area / total : 0, height: max[axis] - min[axis] };
+    });
 }
 
 function clearOverhangOverlay() {
@@ -504,6 +561,7 @@ function refreshOverhangs() {
     if (!overhangState.active || !root) return;
     if (!overhangState.up) overhangState.up = defaultOverhangUp(root);
     overhangResult = computeOverhangs(root, overhangState.up, overhangState.angle);
+    overhangDirections = compareOverhangDirections(root, overhangState.angle);
     buildOverhangOverlay();
     updateOverhangUi();
 }
@@ -523,6 +581,7 @@ function setOverhangActive(on) {
         refreshOverhangs();
     } else {
         overhangResult = null;
+        overhangDirections = null;
         overhangTriCache = null;
         clearOverhangOverlay();
     }
@@ -570,11 +629,28 @@ function updateOverhangUi() {
         const label = toggle.querySelector('span');
         if (label) label.textContent = overhangState.active ? (ko ? '서포트 표시 끄기' : 'Hide overhangs') : (ko ? '서포트 필요한 면 보기' : 'Show overhangs');
     }
+    const dirs = overhangState.active ? overhangDirections : null;
+    const fewest = dirs ? Math.min(...dirs.map(d => d.area)) : 0;
+    const fewestTotal = dirs && overhangResult ? overhangResult.total : 0;
     document.querySelectorAll('.overhang-up-btn').forEach(btn => {
-        const on = btn.getAttribute('data-up') === overhangState.up;
+        const up = btn.getAttribute('data-up');
+        const on = up === overhangState.up;
         btn.classList.toggle('active', on);
         btn.setAttribute('aria-pressed', String(on));
         btn.disabled = !overhangState.active;
+        const d = dirs ? dirs.find(x => x.up === up) : null;
+        // Within a thousandth of the surface counts as a tie for fewest.
+        const best = !!d && d.area <= fewest + fewestTotal * 1e-3;
+        btn.classList.toggle('fewest', best);
+        const areaCell = btn.querySelector('.overhang-dir-area');
+        const heightCell = btn.querySelector('.overhang-dir-height');
+        const badge = btn.querySelector('.overhang-dir-best');
+        if (areaCell) areaCell.textContent = d ? `${formatPrintArea(d.area)} · ${(d.share * 100).toFixed(1)}%` : '—';
+        if (heightCell) heightCell.textContent = d ? `${ko ? '높이' : 'h'} ${formatMeasurementDistance(d.height)}` : '';
+        if (badge) {
+            badge.hidden = !best;
+            badge.textContent = ko ? '가장 적음' : 'fewest';
+        }
     });
     if (range) {
         range.value = String(overhangState.angle);
@@ -583,22 +659,22 @@ function updateOverhangUi() {
     if (angleLabel) angleLabel.textContent = `${overhangState.angle}°`;
     const upTitle = document.getElementById('overhang-up-label');
     const angleTitle = document.getElementById('overhang-angle-label');
-    if (upTitle) upTitle.textContent = ko ? '위로 세울 축' : 'Up on the printer';
+    if (upTitle) upTitle.textContent = ko ? '위로 세울 방향 — 누르면 그 방향으로 칠함' : 'Up on the printer — pick one to paint it';
     if (angleTitle) angleTitle.textContent = ko ? '서포트 기준 각도' : 'Support angle';
     if (!readout) return;
     const r = overhangResult;
     if (!overhangState.active || !r) {
         readout.textContent = ko
-            ? '출력할 때 위로 세울 축을 고르면, 세로 벽에서 기준 각도보다 더 누운 아랫면(서포트가 필요한 곳)을 보라색으로 칠합니다. 바닥에 닿는 면은 빼고 셉니다.'
-            : 'Pick the axis that points up on the printer; downward faces leaning further from vertical than the angle (where support is needed) turn purple. Faces on the bed are not counted.';
+            ? '출력할 때 위로 세울 방향을 고르면, 세로 벽에서 기준 각도보다 더 누운 아랫면(서포트가 필요한 곳)을 보라색으로 칠합니다. 바닥에 닿는 면은 빼고 셉니다.'
+            : 'Pick the direction that points up on the printer; downward faces leaning further from vertical than the angle (where support is needed) turn purple. Faces on the bed are not counted.';
     } else {
         const share = r.total > 0 ? (r.area / r.total) * 100 : 0;
         const upName = r.up.toUpperCase();
         readout.textContent = r.count
             ? (ko
-                ? `+${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면: ${formatPrintArea(r.area)} (겉넓이의 ${share.toFixed(1)}%, 삼각형 ${r.count.toLocaleString()}개)`
-                : `With +${upName} up, downward faces past ${r.angle}° from vertical: ${formatPrintArea(r.area)} (${share.toFixed(1)}% of the surface, ${r.count.toLocaleString()} triangles)`)
-            : (ko ? `+${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면은 없습니다.` : `With +${upName} up, no downward face leans past ${r.angle}° from vertical.`);
+                ? `${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면: ${formatPrintArea(r.area)} (겉넓이의 ${share.toFixed(1)}%, 삼각형 ${r.count.toLocaleString()}개)`
+                : `With ${upName} up, downward faces past ${r.angle}° from vertical: ${formatPrintArea(r.area)} (${share.toFixed(1)}% of the surface, ${r.count.toLocaleString()} triangles)`)
+            : (ko ? `${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면은 없습니다.` : `With ${upName} up, no downward face leans past ${r.angle}° from vertical.`);
     }
     if (range) range.setAttribute('aria-valuetext', `${overhangState.angle}°`);
 }
