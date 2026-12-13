@@ -591,6 +591,135 @@ function buildOrientedStl(root, up) {
     return { buffer, count, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], mm };
 }
 
+// ---------------------------------------------------------------------------
+// Standing up — will the model, set down this way and not stuck to the bed,
+// stay put? It does if its centre of mass is above the patch it rests on.
+// How far inside that patch the centre sits, against how high it is, is the
+// tilt it survives before it tips.
+//
+// The centre of mass needs a closed solid. Closed is tested, not assumed: a
+// closed mesh has the same signed volume from any origin, an open one does
+// not, so the volume is taken from two corners of the box and compared.
+// ---------------------------------------------------------------------------
+
+let standCache = null; // { root, solid, dirs: { '+z': {...}, ... } }
+
+function solidCentre(tris) {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let o = 0; o < tris.length; o += 3) for (let a = 0; a < 3; a++) {
+        if (tris[o + a] < min[a]) min[a] = tris[o + a];
+        if (tris[o + a] > max[a]) max[a] = tris[o + a];
+    }
+    const fromOrigin = origin => {
+        let vol = 0, cx = 0, cy = 0, cz = 0;
+        for (let o = 0; o < tris.length; o += 9) {
+            const ax = tris[o] - origin[0], ay = tris[o + 1] - origin[1], az = tris[o + 2] - origin[2];
+            const bx = tris[o + 3] - origin[0], by = tris[o + 4] - origin[1], bz = tris[o + 5] - origin[2];
+            const qx = tris[o + 6] - origin[0], qy = tris[o + 7] - origin[1], qz = tris[o + 8] - origin[2];
+            const v = (ax * (by * qz - bz * qy) - ay * (bx * qz - bz * qx) + az * (bx * qy - by * qx)) / 6;
+            vol += v;
+            cx += v * (ax + bx + qx) / 4;
+            cy += v * (ay + by + qy) / 4;
+            cz += v * (az + bz + qz) / 4;
+        }
+        return { vol, c: vol ? [cx / vol + origin[0], cy / vol + origin[1], cz / vol + origin[2]] : null };
+    };
+    const a = fromOrigin(min), b = fromOrigin(max);
+    const diag = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+    const closed = a.vol > 0 && Math.abs(a.vol - b.vol) <= Math.abs(a.vol) * 1e-6
+        && a.c && b.c && Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]) <= diag * 1e-6;
+    return { closed, centre: closed ? a.c : null, min, max };
+}
+
+// Andrew's monotone chain; points as [u, v].
+function convexHull2(points) {
+    const pts = points.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    if (pts.length < 3) return pts;
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lower = [], upper = [];
+    for (const p of pts) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+    }
+    for (let i = pts.length - 1; i >= 0; i--) {
+        const p = pts[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+    }
+    return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+// Signed distance from p to the inside of a counter-clockwise hull:
+// positive inside (to the nearest edge), negative outside.
+function hullMargin(hull, p) {
+    let inside = Infinity, outside = 0;
+    for (let i = 0; i < hull.length; i++) {
+        const a = hull[i], b = hull[(i + 1) % hull.length];
+        const ex = b[0] - a[0], ey = b[1] - a[1];
+        const len = Math.hypot(ex, ey) || 1;
+        const side = (ex * (p[1] - a[1]) - ey * (p[0] - a[0])) / len;
+        inside = Math.min(inside, side);
+        if (side < 0) {
+            // distance to the segment, for how far outside it is
+            const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (len * len)));
+            const d = Math.hypot(p[0] - (a[0] + ex * t), p[1] - (a[1] + ey * t));
+            outside = Math.max(outside, d);
+        }
+    }
+    return inside >= 0 ? inside : -outside;
+}
+
+function computeStanding(root) {
+    if (standCache && standCache.root === root) return standCache;
+    const tris = collectOverhangTriangles(root);
+    const solid = solidCentre(tris);
+    const dirs = {};
+    if (solid.closed) {
+        OVERHANG_DIRECTIONS.forEach(up => {
+            const { axis, sign } = parseOverhangUp(up);
+            const others = [0, 1, 2].filter(a => a !== axis);
+            const extent = solid.max[axis] - solid.min[axis];
+            const floor = sign > 0 ? solid.min[axis] : solid.max[axis];
+            const tol = Math.max(extent * 1e-4, 1e-9);
+            const contact = [];
+            for (let o = 0; o < tris.length; o += 3) {
+                if (Math.abs(tris[o + axis] - floor) <= tol) contact.push([tris[o + others[0]], tris[o + others[1]]]);
+            }
+            const hull = convexHull2(contact);
+            const c = [solid.centre[others[0]], solid.centre[others[1]]];
+            const height = Math.abs(solid.centre[axis] - floor);
+            // What touches may be "three points" only by float noise (a pole
+            // stored once per triangle). Judge by size, not by point count:
+            // narrower than the tolerance is a line, smaller still a point.
+            let reach = 0, area2 = 0;
+            for (let i = 0; i < hull.length; i++) {
+                const a = hull[i], b = hull[(i + 1) % hull.length];
+                area2 += a[0] * b[1] - b[0] * a[1];
+                for (let j = i + 1; j < hull.length; j++) reach = Math.max(reach, Math.hypot(hull[j][0] - a[0], hull[j][1] - a[1]));
+            }
+            const width = reach > 0 ? Math.abs(area2) / reach : 0;
+            if (hull.length < 3 || reach <= tol || width <= tol) {
+                dirs[up] = { kind: reach <= tol ? 'point' : 'line', stands: false, margin: 0, tipDeg: 0, height };
+                return;
+            }
+            const margin = hullMargin(hull, c);
+            dirs[up] = {
+                kind: 'face', stands: margin > tol, margin, height,
+                tipDeg: margin > 0 ? THREE.MathUtils.radToDeg(Math.atan2(margin, height)) : 0
+            };
+        });
+    }
+    standCache = { root, solid: solid.closed, dirs };
+    return standCache;
+}
+
+function describeStanding(st, ko) {
+    if (!st) return '';
+    if (st.kind === 'point') return ko ? '한 점으로 닿음' : 'rests on a point';
+    if (st.kind === 'line') return ko ? '한 줄로 닿음' : 'rests on a line';
+    return st.stands ? (ko ? `서 있음 ${st.tipDeg.toFixed(0)}°` : `stands ${st.tipDeg.toFixed(0)}°`) : (ko ? '넘어짐' : 'tips over');
+}
+
 // The printer's build volume, typed once by the maker and kept in this
 // browser. No model list: a wrong preset would be a confident guess.
 const PRINT_BED_KEY = 'holosyn_print_bed';
@@ -706,6 +835,7 @@ function setOverhangActive(on) {
     } else {
         overhangResult = null;
         overhangDirections = null;
+        standCache = null;
         orientedStlNote = '';
         overhangTriCache = null;
         clearOverhangOverlay();
@@ -755,6 +885,7 @@ function updateOverhangUi() {
         if (label) label.textContent = overhangState.active ? (ko ? '서포트 표시 끄기' : 'Hide overhangs') : (ko ? '서포트 필요한 면 보기' : 'Show overhangs');
     }
     const dirs = overhangState.active ? overhangDirections : null;
+    const standing = dirs && overhangResult ? computeStanding(overhangResult.root) : null;
     const fewest = dirs ? Math.min(...dirs.map(d => d.area)) : 0;
     const fewestTotal = dirs && overhangResult ? overhangResult.total : 0;
     document.querySelectorAll('.overhang-up-btn').forEach(btn => {
@@ -779,14 +910,18 @@ function updateOverhangUi() {
         const fitCell = btn.querySelector('.overhang-dir-fit');
         if (fitCell) {
             const fit = d && printBed ? checkBedFit(d, printBed) : null;
-            fitCell.hidden = !fit;
-            btn.classList.toggle('overflows', !!fit && !fit.fits);
+            const stand = d && standing && standing.solid ? standing.dirs[up] : null;
+            const notes = [];
             if (fit) {
                 const parts = [];
                 if (fit.overH) parts.push(ko ? `높이 +${fit.overH.toFixed(1)}` : `height +${fit.overH.toFixed(1)}`);
                 if (fit.overFoot) parts.push(ko ? `바닥 +${fit.overFoot.toFixed(1)}` : `bed +${fit.overFoot.toFixed(1)}`);
-                fitCell.textContent = fit.fits ? (ko ? '들어감' : 'fits') : `${ko ? '넘침' : 'over'} ${parts.join(' · ')} mm`;
+                notes.push(fit.fits ? (ko ? '들어감' : 'fits') : `${ko ? '넘침' : 'over'} ${parts.join(' · ')} mm`);
             }
+            if (stand) notes.push(describeStanding(stand, ko));
+            fitCell.hidden = !notes.length;
+            fitCell.textContent = notes.join(' · ');
+            btn.classList.toggle('overflows', (!!fit && !fit.fits) || (!!stand && !stand.stands));
         }
     });
     if (range) {
@@ -812,6 +947,22 @@ function updateOverhangUi() {
                 ? `${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면: ${formatPrintArea(r.area)} (겉넓이의 ${share.toFixed(1)}%, 삼각형 ${r.count.toLocaleString()}개)`
                 : `With ${upName} up, downward faces past ${r.angle}° from vertical: ${formatPrintArea(r.area)} (${share.toFixed(1)}% of the surface, ${r.count.toLocaleString()} triangles)`)
             : (ko ? `${upName}가 위일 때 세로 벽에서 ${r.angle}°보다 더 누운 아랫면은 없습니다.` : `With ${upName} up, no downward face leans past ${r.angle}° from vertical.`);
+        const st = standing && standing.solid ? standing.dirs[r.up] : null;
+        let standText;
+        if (!standing || !standing.solid) {
+            standText = ko ? '닫힌 물체가 아니라 무게중심을 셀 수 없어, 넘어지는지는 보지 않았습니다.' : 'Not a closed solid, so there is no centre of mass to judge standing by.';
+        } else if (st.kind !== 'face') {
+            standText = ko ? `세우면 바닥에 ${st.kind === 'point' ? '한 점' : '한 줄'}으로만 닿아, 붙이지 않으면 서 있지 못합니다.` : `Stood this way it touches the bed only along a ${st.kind}, so it cannot stand unattached.`;
+        } else if (st.stands) {
+            standText = ko
+                ? `세우면 서 있습니다 — 무게중심이 닿는 면 가장자리에서 ${formatMeasurementDistance(st.margin)} 안쪽, ${st.tipDeg.toFixed(0)}°까지 기울어도 버팁니다 (붙이지 않았을 때).`
+                : `It stands — the centre of mass is ${formatMeasurementDistance(st.margin)} inside the edge of what touches the bed; it survives a ${st.tipDeg.toFixed(0)}° tilt (unattached).`;
+        } else {
+            standText = ko
+                ? `세우면 넘어집니다 — 무게중심이 닿는 면 밖으로 ${formatMeasurementDistance(-st.margin)} 나가 있습니다. 바닥에 붙이거나 다른 방향을 고르세요.`
+                : `It tips over — the centre of mass is ${formatMeasurementDistance(-st.margin)} outside what touches the bed. Stick it down or pick another way.`;
+        }
+        readout.textContent += ' ' + standText;
     }
     if (range) range.setAttribute('aria-valuetext', `${overhangState.angle}°`);
     const bedTitle = document.getElementById('print-bed-label');
