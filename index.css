@@ -8721,3 +8721,62 @@ body.linked-model-missing .viewer-controlbar {
 }
 .print-bed-inputs input:focus-visible { outline: 2px solid #bf5af2; outline-offset: 1px; }
 .thin-wall-inputs { grid-template-columns: 1fr; }
+
+/* ==========================================================================
+   HAND LINK — bare-hand control through the webcam
+   ========================================================================== */
+.hand-link-hud {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 14;
+    pointer-events: none;
+    display: none;
+}
+
+.hand-link-cam {
+    position: absolute;
+    left: 22px;
+    bottom: 236px;
+    z-index: 16;
+    width: 168px;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    transform: scaleX(-1);
+    border-radius: 8px;
+    border: 1px solid rgba(0, 229, 255, 0.35);
+    box-shadow: 0 0 18px rgba(0, 229, 255, 0.18);
+    filter: grayscale(1) contrast(1.15) brightness(0.9);
+    opacity: 0.78;
+    pointer-events: none;
+    display: none;
+}
+
+.hand-link-on .hand-link-hud,
+.hand-link-on .hand-link-cam {
+    display: block;
+}
+
+.hand-link-btn.active {
+    color: #04131a;
+    background: var(--theme-color, #00e5ff);
+    border-color: var(--theme-color, #00e5ff);
+    box-shadow: 0 0 16px var(--theme-color-glow, rgba(0, 229, 255, 0.45));
+}
+
+.hand-link-btn.loading {
+    animation: hand-link-pulse 1s ease-in-out infinite;
+}
+
+@keyframes hand-link-pulse {
+    50% { opacity: 0.45; }
+}
+
+@media (max-width: 760px) {
+    .hand-link-cam {
+        left: 12px;
+        width: 120px;
+        bottom: 200px;
+    }
+}

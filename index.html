@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="vendor/fonts/fonts.css">
     <script src="vendor/lucide/lucide.min.js"></script>
     <!-- Stylesheet -->
-    <link rel="stylesheet" href="index.css?v=20261214-island3">
+    <link rel="stylesheet" href="index.css?v=20261214-hand2">
 </head>
 <body class="theme-blue">
     <!-- Ambient Vignette Background -->
@@ -102,6 +102,10 @@
                 <!-- AI Voice command controller mic button (v5.0) -->
                 <button id="btn-voice-command" class="hud-btn icon-btn" title="음성 명령 / Voice Commander" style="display: none; border-color: var(--theme-color-glow, rgba(0, 122, 255, 0.22)); color: var(--theme-color);">
                     <i data-lucide="mic"></i>
+                </button>
+                <!-- Hand Link: bare-hand control through the webcam -->
+                <button id="btn-hand-link" class="hud-btn icon-btn hand-link-btn" type="button" title="손 조작 — 카메라 앞에서 맨손으로 돌리고 분해하기" aria-pressed="false">
+                    <i data-lucide="hand"></i>
                 </button>
                 <!-- Voice Command Help Button (v5.0) -->
                 <button id="btn-voice-help" class="hud-btn icon-btn" title="음성 명령 안내 / Voice Command Guide" style="display: none; font-size: 11px; font-weight: bold; border-color: var(--theme-color-glow, rgba(0, 122, 255, 0.22)); color: var(--theme-color); margin-left: 4px;">
@@ -2058,28 +2062,29 @@
     <!-- app.js declares the shared state and the engine; the modules below are
          classic scripts in the same global scope, so order only matters in that
          app.js must come first. -->
-    <script src="app.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-audio.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-voice.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-pyramid.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-stl-parser.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-sample-models.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-version-compare.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-section.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-print-check.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-wall-thickness.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-islands.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-portable-project.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-archive.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-share-links.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-presenter-records.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-media-exports.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-handoff-docs.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-beta-ops.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-stage-tools.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-stage-only.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-timeline.js?v=20261214-island3"></script>
-    <script src="scripts/holosyn-pro-managers.js?v=20261214-island3"></script>
+    <script src="app.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-audio.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-voice.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-pyramid.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-stl-parser.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-sample-models.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-version-compare.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-section.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-print-check.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-wall-thickness.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-islands.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-hand-link.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-portable-project.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-archive.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-share-links.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-presenter-records.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-media-exports.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-handoff-docs.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-beta-ops.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-stage-tools.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-stage-only.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-timeline.js?v=20261214-hand2"></script>
+    <script src="scripts/holosyn-pro-managers.js?v=20261214-hand2"></script>
     <script>
         if (window.lucide) lucide.createIcons();
     </script>
