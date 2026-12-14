@@ -25,11 +25,11 @@ const ISLAND_MARKER_LIMIT = 200; // drawn; counting has no limit
 let islandResult = null;  // { root, up, solid, islands: [...], cell, layer, ms }
 let islandRunning = false;
 let islandRun = 0;
-let islandCheckKey = ''; // model and direction of the slicing under way
+let islandCache = null;   // { root, solid, dirs: { '+z': result, ... } } — all six, filled in turn
+let islandSweep = null;   // { root, first } of the slicing under way
 let islandMarkers = null; // scene-level InstancedMesh, follows the model root
 
-async function findIslands(root, up) {
-    const run = ++islandRun;
+async function findIslands(root, up, run) {
     const started = performance.now();
     const pace = makePrintCheckPacer();
     const tris = collectOverhangTriangles(root);
@@ -181,44 +181,66 @@ async function findIslands(root, up) {
     return { root, up, solid: true, islands, cell, layer, ms: performance.now() - started };
 }
 
-async function runIslandCheck(root, up) {
-    const standing = computeStanding(root);
-    if (!standing.solid) {
-        islandRun++;
-        islandRunning = false;
-        islandResult = { root, up, solid: false, islands: [] };
-        buildIslandMarkers();
-        updateIslandUi();
-        return;
+// The chosen direction first, so its marks come up at once; then the other
+// five in turn, so the direction table can say where each would start in
+// mid-air. Finished directions are kept until the model changes.
+async function runIslandSweep(root, first) {
+    const run = ++islandRun;
+    islandSweep = { root, first };
+    for (const up of [first, ...OVERHANG_DIRECTIONS.filter(d => d !== first)]) {
+        if (islandCache.dirs[up]) continue;
+        const result = await findIslands(root, up, run);
+        if (!result) return; // a newer sweep took over
+        islandCache.dirs[up] = result;
+        if (up === first) showIslandsFor(up);
+        updateOverhangUi(); // the table gains this direction's count
     }
-    islandRunning = true;
-    islandResult = null;
-    clearIslandMarkers();
-    updateIslandUi();
-    const result = await findIslands(root, up);
-    if (!result) return; // a newer run took over
+    if (run === islandRun) islandSweep = null;
+}
+
+function showIslandsFor(up) {
     islandRunning = false;
-    islandResult = result;
+    islandResult = islandCache.solid ? islandCache.dirs[up] : { root: islandCache.root, up, solid: false, islands: [] };
     buildIslandMarkers();
     updateIslandUi();
 }
 
 // Called whenever the overhang view re-measures; the angle does not change
-// where a layer starts, so only a new model or a new direction re-slices.
+// where a layer starts, so only a new model or a new direction re-slices —
+// and a direction already sliced for this model is shown straight away.
 function scheduleIslandCheck(root, up) {
     if (!root) return;
-    const key = `${root.uuid}|${up}`;
-    if (islandRunning && islandCheckKey === key) return;
-    if (!islandRunning && islandResult && islandResult.root === root && islandResult.up === up) return;
-    islandCheckKey = key;
-    runIslandCheck(root, up);
+    if (!islandCache || islandCache.root !== root) {
+        islandRun++;
+        islandSweep = null;
+        islandCache = { root, solid: computeStanding(root).solid, dirs: {} };
+    }
+    if (!islandCache.solid || islandCache.dirs[up]) {
+        if (islandResult?.root !== root || islandResult?.up !== up || islandRunning) showIslandsFor(up);
+        return;
+    }
+    if (islandSweep && islandSweep.root === root && islandSweep.first === up) return; // already on it
+    islandRunning = true;
+    islandResult = null;
+    clearIslandMarkers();
+    updateIslandUi();
+    runIslandSweep(root, up);
+}
+
+// How many starts in mid-air for one direction, once that direction has
+// been sliced; null while it has not (or cannot be).
+function islandCountFor(root, up) {
+    if (!islandCache || islandCache.root !== root || !islandCache.solid) return null;
+    const r = islandCache.dirs[up];
+    return r ? r.islands.length : null;
 }
 
 function clearIslands() {
     islandRun++;
     islandRunning = false;
     islandResult = null;
-    islandCheckKey = '';
+    islandCache = null;
+    islandSweep = null;
     clearIslandMarkers();
     updateIslandUi();
 }

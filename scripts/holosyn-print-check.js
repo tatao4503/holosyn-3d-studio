@@ -923,6 +923,8 @@ function updateOverhangUi() {
                 notes.push(fit.fits ? (ko ? '들어감' : 'fits') : `${ko ? '넘침' : 'over'} ${parts.join(' · ')} mm`);
             }
             if (stand) notes.push(describeStanding(stand, ko));
+            const islands = d && overhangResult && typeof islandCountFor === 'function' ? islandCountFor(overhangResult.root, up) : null;
+            if (islands) notes.push(ko ? `공중 ${islands}곳` : `${islands} in mid-air`);
             fitCell.hidden = !notes.length;
             fitCell.textContent = notes.join(' · ');
             btn.classList.toggle('overflows', (!!fit && !fit.fits) || (!!stand && !stand.stands));
