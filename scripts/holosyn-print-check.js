@@ -816,6 +816,7 @@ function refreshOverhangs() {
     overhangResult = computeOverhangs(root, overhangState.up, overhangState.angle);
     overhangDirections = compareOverhangDirections(root, overhangState.angle);
     buildOverhangOverlay();
+    if (typeof scheduleIslandCheck === 'function') scheduleIslandCheck(root, overhangState.up);
     updateOverhangUi();
 }
 
@@ -839,6 +840,7 @@ function setOverhangActive(on) {
         orientedStlNote = '';
         overhangTriCache = null;
         clearOverhangOverlay();
+        if (typeof clearIslands === 'function') clearIslands();
     }
     updateOverhangUi();
 }
@@ -852,6 +854,7 @@ function syncOverhangOverlay() {
         if (root) refreshOverhangs(); else { overhangResult = null; clearOverhangOverlay(); updateOverhangUi(); }
         return;
     }
+    if (typeof syncIslandMarkers === 'function') syncIslandMarkers();
     if (!overhangOverlay) return;
     overhangOverlay.visible = isNodeShownForPrint(root);
     root.updateMatrixWorld();
@@ -875,6 +878,7 @@ function formatPrintArea(units2) {
 
 function updateOverhangUi() {
     const ko = state.language === 'ko';
+    if (typeof updateIslandUi === 'function') updateIslandUi();
     const toggle = document.getElementById('btn-overhang-toggle');
     const range = document.getElementById('overhang-angle');
     const readout = document.getElementById('overhang-readout');
